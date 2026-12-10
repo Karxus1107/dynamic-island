@@ -1,7 +1,7 @@
 {
   "name": "dynamic-island",
   "productName": "DynamicIsland",
-  "version": "1.1.5",
+  "version": "1.1.6",
   "description": "Windows 桌面靈動島：YouTube Music 動態歌詞、Gmail/Yahoo 新信、天氣、喝水久坐提醒",
   "main": "main.js",
   "scripts": {
