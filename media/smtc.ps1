@@ -35,6 +35,11 @@ $script:pinnedPlayed = $false
 $script:lastShown = $null
 $script:sessionIds = @()
 $script:lastSessionsSig = ''
+$script:posSid = ''
+$script:posModel = 'unknown'
+$script:lastRaw = $null
+$script:lastLut = $null
+$script:rawSince = [DateTimeOffset]::Now
 
 function Pick-Session {
     $sessions = @($mgr.GetSessions())
@@ -184,9 +189,33 @@ while ($true) {
                 $tl = $s.GetTimelineProperties()
                 $status = $statusNames[[int]$info.PlaybackStatus]
                 $dur = $tl.EndTime.TotalMilliseconds - $tl.StartTime.TotalMilliseconds
-                $pos = $tl.Position.TotalMilliseconds
+                # 推算目前播放位置。瀏覽器回報進度的方式有兩種：
+                #  A. 只在播放/暫停/跳轉時更新 Position，並附上更新時間 LastUpdatedTime → 位置 = Position + (現在 - 更新時間)
+                #  B. 每秒都更新 Position，但 LastUpdatedTime 沒跟著更新 → 若照 A 算會重複加時間，歌詞就會跑太快
+                # 所以先觀察：Position 自己在動而更新時間不變 → 判定為 B，改用「Position 最後一次變動的時間」來推算。
+                $now = [DateTimeOffset]::Now
+                $raw = $tl.Position.TotalMilliseconds
+                $lut = $tl.LastUpdatedTime
+                $sid = "$($s.SourceAppUserModelId)|$($props.Title)"
+                if ($sid -ne $script:posSid) {
+                    $script:posSid = $sid; $script:posModel = 'unknown'
+                    $script:lastRaw = $null; $script:lastLut = $null; $script:rawSince = $now
+                }
+                if ($raw -ne $script:lastRaw) {
+                    if ($null -ne $script:lastRaw -and $lut -eq $script:lastLut -and $status -eq 'playing') { $script:posModel = 'continuous' }
+                    $script:lastRaw = $raw; $script:rawSince = $now
+                } elseif ($status -eq 'playing' -and $script:posModel -eq 'unknown' -and ($now - $script:rawSince).TotalMilliseconds -gt 1500) {
+                    $script:posModel = 'lut'
+                }
+                $script:lastLut = $lut
+                $pos = $raw
                 if ($status -eq 'playing') {
-                    $delta = ([DateTimeOffset]::Now - $tl.LastUpdatedTime).TotalMilliseconds
+                    if ($script:posModel -eq 'continuous') {
+                        $delta = ($now - $script:rawSince).TotalMilliseconds
+                    } else {
+                        $delta = ($now - $lut).TotalMilliseconds
+                        if ($script:posModel -eq 'unknown' -and $delta -gt 1500) { $delta = 0 }  # 還沒判斷出來前，不亂加
+                    }
                     if ($delta -gt 0 -and $delta -lt 3600000) { $pos += $delta }
                 }
                 if ($dur -gt 0 -and $pos -gt $dur) { $pos = $dur }
@@ -203,6 +232,7 @@ while ($true) {
                     positionMs = [int64]$pos
                     durationMs = [int64]$dur
                     sessions   = $script:sessionIds.Count
+                    posModel   = $script:posModel
                 }
                 # 瀏覽器常常先換歌名、過幾秒才換封面（甚至先給上一首的封面），
                 # 所以換歌後 30 秒內會重讀幾次，封面有變就重新送出。
