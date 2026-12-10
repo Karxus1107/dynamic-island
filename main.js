@@ -82,8 +82,16 @@ function applyAutoStart() {
 // ---------- 音樂 ----------
 let keySince = 0;
 let sysThumb = false; // 封面是否來自系統（優先於網路搜尋結果）
-const artTried = new Set();
+let artTriedFor = ''; // 這次切到這個來源後是否已經找過備援封面
+const thumbCache = new Map(); // 記住每首歌/每個直播的封面，切回來時立刻顯示
 const art = require('./lib/art');
+
+function remember(key, url, sys) {
+  if (!key || !url) return;
+  thumbCache.delete(key);
+  thumbCache.set(key, { url, sys });
+  if (thumbCache.size > 60) thumbCache.delete(thumbCache.keys().next().value);
+}
 
 async function onMediaState(st) {
   if (st.type !== 'state') return;
@@ -91,7 +99,8 @@ async function onMediaState(st) {
   const src = st.has ? art.detect(st) : { site: null };
   const live = st.has && (src.site === 'twitch' || !(st.durationMs > 0));
   if (key !== lyricsKey) {
-    lyricsKey = key; thumb = null; sysThumb = false; keySince = Date.now();
+    lyricsKey = key; keySince = Date.now(); artTriedFor = '';
+    const cached = thumbCache.get(key); thumb = cached ? cached.url : null; sysThumb = cached ? cached.sys : false;
     snapshot.lyrics = null;
     send('lyrics', { key, status: !key ? 'none' : live ? 'skip' : 'loading', lines: [] });
     if (key && st.title && !live) {
@@ -102,11 +111,13 @@ async function onMediaState(st) {
     }
   }
   // Twitch：不用系統給的直播預覽圖，改用主播頭像
-  if (st.thumb && src.site !== 'twitch') { thumb = st.thumb; sysThumb = true; }
+  if (st.thumb && src.site !== 'twitch') { thumb = st.thumb; sysThumb = true; remember(key, thumb, true); }
   const wait = src.site === 'twitch' ? 0 : 2500;
-  if (key && !thumb && !artTried.has(key) && Date.now() - keySince >= wait) {
-    artTried.add(key);
-    art.fallback(st).then((url) => { if (url && lyricsKey === key && !sysThumb) { thumb = url; send('media', { ...snapshot.media, thumb }); } });
+  if (key && !thumb && artTriedFor !== key && Date.now() - keySince >= wait) {
+    artTriedFor = key;
+    art.fallback(st).then((url) => {
+      if (url && lyricsKey === key && !sysThumb) { thumb = url; remember(key, url, false); send('media', { ...snapshot.media, thumb }); }
+    });
   }
   snapshot.media = { ...st, thumb: thumb || null, key, live, site: src.site };
   send('media', snapshot.media);
