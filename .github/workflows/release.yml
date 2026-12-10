@@ -35,13 +35,27 @@ jobs:
           cache: npm
       - if: steps.ver.outputs.skip == 'false'
         run: npm ci
-      - name: 建立標籤
+      - name: 建立標籤與草稿 Release
         if: steps.ver.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          git tag "v${{ steps.ver.outputs.version }}"
-          git push origin "v${{ steps.ver.outputs.version }}"
-      - name: 打包並發佈
+          v="v${{ steps.ver.outputs.version }}"
+          git tag "$v" && git push origin "$v"
+          gh release create "$v" --draft --title "$v" --notes "靈動島 $v" --verify-tag
+      - name: 打包並上傳
         if: steps.ver.outputs.skip == 'false'
         run: npx electron-builder --win nsis --publish always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: 正式發佈並清除不完整的 Release
+        if: steps.ver.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          v="v${{ steps.ver.outputs.version }}"
+          gh release edit "$v" --draft=false --latest
+          # 刪除沒有 latest.yml 的 Release（之前發佈失敗留下的），避免自動更新抓錯
+          gh api "repos/${{ github.repository }}/releases?per_page=100" \
+            --jq '.[] | select(([.assets[].name] | index("latest.yml")) | not) | .id' |
+            while read -r id; do gh api -X DELETE "repos/${{ github.repository }}/releases/$id"; done
