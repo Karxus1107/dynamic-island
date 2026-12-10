@@ -1,22 +1,47 @@
-# 推送 v* 標籤（例如 v1.1.0）時，在 Windows 上打包安裝檔並發佈到 GitHub Releases，
-# 已安裝的靈動島會自動下載更新。
+# 推送到 main 時，如果 package.json 的版本號還沒發佈過，就在 Windows 上打包安裝檔，
+# 建立 v<版本> 標籤並發佈到 GitHub Releases。已安裝的靈動島會自動下載更新。
 name: Release
 on:
   push:
-    tags: ['v*']
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: write
+concurrency:
+  group: release
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
+      - name: 檢查版本是否已發佈
+        id: ver
+        run: |
+          v=$(node -p "require('./package.json').version")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$v" >/dev/null; then
+            echo "v$v 已經發佈過，略過"; echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@v4
+        if: steps.ver.outputs.skip == 'false'
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npx electron-builder --win nsis --publish always
+      - if: steps.ver.outputs.skip == 'false'
+        run: npm ci
+      - name: 建立標籤
+        if: steps.ver.outputs.skip == 'false'
+        run: |
+          git tag "v${{ steps.ver.outputs.version }}"
+          git push origin "v${{ steps.ver.outputs.version }}"
+      - name: 打包並發佈
+        if: steps.ver.outputs.skip == 'false'
+        run: npx electron-builder --win nsis --publish always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

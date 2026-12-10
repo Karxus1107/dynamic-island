@@ -7,24 +7,23 @@
 - 🌤️ **天氣**：目前溫度、天氣、今日高低溫、降雨機率（Open-Meteo，免金鑰）。
 - 💧 **喝水提醒** / 🧍 **久坐提醒**：時間到靈動島會彈出；離開電腦或鎖定螢幕時久坐計時自動歸零。
 
-## 方法一：直接執行（不用安裝任何東西）
+## 安裝
 
-1. 解壓縮 `DynamicIsland-win-x64.zip`
-2. 執行資料夾裡的 `DynamicIsland.exe`
-   - Windows 可能跳出「Windows 已保護您的電腦」，按「其他資訊 → 仍要執行」（因為程式沒有數位簽章）。
-3. 第一次會自動打開設定視窗。
+到 [Releases](https://github.com/Karxus1107/dynamic-island/releases/latest) 下載 `DynamicIsland-Setup-x.y.z.exe` 執行即可（不需要系統管理員權限）。
+Windows 可能跳出「Windows 已保護您的電腦」，按「其他資訊 → 仍要執行」（因為程式沒有數位簽章）。
 
-## 方法二：從原始碼執行
+### 自動更新
 
-需要 [Node.js](https://nodejs.org/) 20 以上。
+程式啟動 10 秒後和之後每 6 小時會檢查新版，背景下載完成後靈動島會彈出「重新啟動更新」。
+也可以從系統匣圖示右鍵 →「檢查更新」。設定都會保留。
 
-```powershell
-cd dynamic-island
-npm install
-npm start
-```
+### 發佈新版（開發者）
 
-打包成安裝檔：`npm run dist`（輸出在 `dist\`）。
+修改 `package.json` 的 `version` 後推送到 `main`，GitHub Actions 會在 Windows 上打包並發佈到 Releases。
+
+## 從原始碼執行
+
+需要 [Node.js](https://nodejs.org/) 20 以上：`npm install`，然後 `npm start`。
 
 ## 設定信箱（應用程式密碼）
 
