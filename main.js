@@ -81,6 +81,7 @@ function applyAutoStart() {
 
 // ---------- 音樂 ----------
 let keySince = 0;
+let sysThumb = false; // 封面是否來自系統（優先於網路搜尋結果）
 const artTried = new Set();
 const art = require('./lib/art');
 
@@ -90,7 +91,7 @@ async function onMediaState(st) {
   const src = st.has ? art.detect(st) : { site: null };
   const live = st.has && (src.site === 'twitch' || !(st.durationMs > 0));
   if (key !== lyricsKey) {
-    lyricsKey = key; thumb = null; keySince = Date.now();
+    lyricsKey = key; thumb = null; sysThumb = false; keySince = Date.now();
     snapshot.lyrics = null;
     send('lyrics', { key, status: !key ? 'none' : live ? 'skip' : 'loading', lines: [] });
     if (key && st.title && !live) {
@@ -101,11 +102,11 @@ async function onMediaState(st) {
     }
   }
   // Twitch：不用系統給的直播預覽圖，改用主播頭像
-  if (st.thumb && src.site !== 'twitch') thumb = st.thumb;
+  if (st.thumb && src.site !== 'twitch') { thumb = st.thumb; sysThumb = true; }
   const wait = src.site === 'twitch' ? 0 : 2500;
   if (key && !thumb && !artTried.has(key) && Date.now() - keySince >= wait) {
     artTried.add(key);
-    art.fallback(st).then((url) => { if (url && lyricsKey === key) { thumb = url; send('media', { ...snapshot.media, thumb }); } });
+    art.fallback(st).then((url) => { if (url && lyricsKey === key && !sysThumb) { thumb = url; send('media', { ...snapshot.media, thumb }); } });
   }
   snapshot.media = { ...st, thumb: thumb || null, key, live, site: src.site };
   send('media', snapshot.media);

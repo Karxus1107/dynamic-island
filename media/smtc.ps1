@@ -132,7 +132,9 @@ function Get-Thumb($props) {
 $statusNames = @{ 0 = 'closed'; 1 = 'opened'; 2 = 'changing'; 3 = 'stopped'; 4 = 'playing'; 5 = 'paused' }
 $lastKey = ''
 $thumb = $null
-$thumbTries = 0
+$keySince = [DateTime]::UtcNow
+$thumbChecks = @(0, 1, 2, 3, 5, 8, 12, 20, 30)   # 換歌後第幾秒去讀封面
+$thumbNext = 0
 $current = $null
 # 注意：Windows PowerShell 5.1 的 [Console]::In.ReadLineAsync() 其實是同步的，會卡住整個迴圈，
 # 所以改用原始 stdin 串流的 ReadAsync（在背景執行緒讀取）。
@@ -202,11 +204,14 @@ while ($true) {
                     durationMs = [int64]$dur
                     sessions   = $script:sessionIds.Count
                 }
-                if ($key -ne $lastKey) { $lastKey = $key; $thumb = $null; $thumbTries = 0 }
-                if (-not $thumb -and $thumbTries -lt 6) {
-                    $thumbTries++
-                    $thumb = Get-Thumb $props
-                    if ($thumb) { $out.thumb = $thumb }
+                # 瀏覽器常常先換歌名、過幾秒才換封面（甚至先給上一首的封面），
+                # 所以換歌後 30 秒內會重讀幾次，封面有變就重新送出。
+                if ($key -ne $lastKey) { $lastKey = $key; $thumb = $null; $keySince = [DateTime]::UtcNow; $thumbNext = 0 }
+                $elapsed = ([DateTime]::UtcNow - $keySince).TotalSeconds
+                if ($thumbNext -lt $thumbChecks.Count -and $elapsed -ge $thumbChecks[$thumbNext]) {
+                    $thumbNext++
+                    $t = Get-Thumb $props
+                    if ($t -and $t -ne $thumb) { $thumb = $t; $out.thumb = $t }
                 }
                 [Console]::Out.WriteLine(($out | ConvertTo-Json -Compress))
             }
