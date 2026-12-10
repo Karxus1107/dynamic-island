@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <link rel="stylesheet" href="island.css">
+</head>
+<body>
+  <div id="island" class="mode-compact">
+    <div class="art-bg" id="artBg"></div>
+
+    <!-- 收合狀態 -->
+    <section id="pill" class="layer">
+      <div class="pill-left" id="pillLeft"></div>
+      <div class="pill-text" id="pillText"></div>
+      <div class="pill-right" id="pillRight"></div>
+    </section>
+
+    <!-- 展開狀態 -->
+    <section id="expanded" class="layer">
+      <button class="gear" id="gear" title="設定">⚙</button>
+      <div id="mediaBlock">
+        <div class="media-row">
+          <div class="art-wrap" id="artWrap" data-ph="♪"><img class="art" id="art" alt=""></div>
+          <div class="meta">
+            <div class="title" id="title"></div>
+            <div class="artist" id="artist"></div>
+          </div>
+          <div class="controls">
+            <button id="cycle" title="切換媒體來源" class="small"><svg viewBox="0 0 24 24"><path d="M7 7h11l-3-3 1.4-1.4L21.8 8l-5.4 5.4L15 12l3-3H7zM17 17H6l3 3-1.4 1.4L2.2 16l5.4-5.4L9 12l-3 3h11z"/></svg></button>
+            <button id="prev" title="上一首"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zM9.5 12l8.5 6V6z"/></svg></button>
+            <button id="play" class="big" title="播放/暫停"><svg viewBox="0 0 24 24" id="playIcon"></svg></button>
+            <button id="next" title="下一首"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button>
+          </div>
+        </div>
+        <div class="progress">
+          <span id="cur">0:00</span>
+          <div class="bar" id="bar"><div class="fill" id="fill"></div></div>
+          <span id="dur">0:00</span>
+        </div>
+        <div class="lyrics" id="lyrics"><div class="lyrics-inner" id="lyricsInner"></div></div>
+      </div>
+      <div id="clockBlock">
+        <div class="big-clock" id="bigClock"></div>
+        <div class="big-date" id="bigDate"></div>
+      </div>
+      <div class="tiles">
+        <div class="tile" id="tWeather"></div>
+        <div class="tile click" id="tMail"></div>
+        <div class="tile click" id="tWater"></div>
+        <div class="tile click" id="tSit"></div>
+      </div>
+    </section>
+
+    <!-- 通知 -->
+    <section id="alert" class="layer">
+      <div class="alert-icon" id="alertIcon"></div>
+      <div class="alert-body">
+        <div class="alert-title" id="alertTitle"></div>
+        <div class="alert-text" id="alertText"></div>
+      </div>
+      <div class="alert-actions" id="alertActions"></div>
+    </section>
+  </div>
+  <script src="island.js"></script>
+</body>
+</html>

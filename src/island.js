@@ -1,0 +1,364 @@
+const $ = (id) => document.getElementById(id);
+const api = window.island;
+const el = $('island');
+
+const S = {
+  config: null, media: null, lyrics: null, weather: null, mail: [], reminders: null,
+  base: { pos: 0, at: 0, playing: false }, lyricIdx: -2, mode: 'compact', hover: false,
+  alert: null, alertQueue: [], alertTimer: null
+};
+
+const ICON_PLAY = '<path d="M8 5v14l11-7z"/>';
+const ICON_PAUSE = '<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>';
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (ms) => { ms = Math.max(0, ms | 0); const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const hasMedia = () => S.media && S.media.has && S.media.title;
+const isLive = () => hasMedia() && S.media.live;
+const isPlaying = () => hasMedia() && S.media.status === 'playing';
+const offset = () => (S.config && S.config.music.lyricsOffsetMs) || 0;
+const position = () => S.base.pos + (S.base.playing ? performance.now() - S.base.at : 0);
+
+// ---------- 版面尺寸 ----------
+const ctx = document.createElement('canvas').getContext('2d');
+ctx.font = '600 13px "Segoe UI", "Microsoft JhengHei UI", sans-serif';
+
+function setMode(mode) {
+  S.mode = mode;
+  el.className = 'mode-' + mode;
+  layout();
+}
+
+function layout() {
+  let w, h;
+  if (S.mode === 'alert') { w = 440; h = 92; }
+  else if (S.mode === 'expanded') { w = 540; h = !hasMedia() ? 172 : isLive() ? 176 : 288; }
+  else {
+    const text = $('pillText').textContent;
+    const side = $('pillLeft').offsetWidth + $('pillRight').offsetWidth;
+    w = Math.min(460, Math.max(170, ctx.measureText(text).width + side + 54));
+    h = 38;
+  }
+  el.style.width = w + 'px';
+  el.style.height = h + 'px';
+  $('expanded').classList.toggle('no-media', !hasMedia());
+  $('expanded').classList.toggle('live', !!isLive());
+}
+
+function bump() { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+
+// ---------- 滑鼠：游標在島上才接收點擊，其餘穿透到桌面 ----------
+let leaveTimer = null;
+el.addEventListener('mouseenter', () => {
+  clearTimeout(leaveTimer);
+  S.hover = true;
+  api.setIgnoreMouse(false);
+  if (S.mode === 'compact') setMode('expanded');
+  if (S.alert) clearTimeout(S.alertTimer);
+});
+el.addEventListener('mouseleave', () => {
+  S.hover = false;
+  api.setIgnoreMouse(true);
+  leaveTimer = setTimeout(() => {
+    if (S.mode === 'expanded') setMode('compact');
+    if (S.alert) scheduleAlertClose(S.alert.type === 'mail' ? 3000 : 20000);
+  }, 350);
+});
+
+// ---------- 收合內容 ----------
+function currentLyricText() {
+  const L = S.lyrics;
+  if (!L || isLive() || (S.media && L.key && L.key !== S.media.key) || L.status !== 'synced' || !L.lines.length) return '';
+  const i = S.lyricIdx;
+  return i >= 0 && L.lines[i] ? L.lines[i].text : '';
+}
+
+let lastPill = '';
+function renderPill() {
+  let left = '', text = '', right = '';
+  const totalUnseen = S.mail.reduce((n, a) => n + (a.newCount || 0), 0);
+  if (hasMedia()) {
+    const m = S.media;
+    left = m.thumb ? `<img src="${m.thumb}">` : (m.live ? '📺' : '♪');
+    const lyric = S.config && S.config.ui.showLyricsInPill ? currentLyricText() : '';
+    text = lyric || `${m.title}${m.artist ? ' — ' + m.artist : ''}`;
+    right = `<div class="eq ${isPlaying() ? '' : 'paused'}"><i></i><i></i><i></i><i></i></div>`;
+    if (m.live) right = `<span class="live-tag">LIVE</span>` + right;
+  } else {
+    const w = S.weather && !S.weather.error ? S.weather : null;
+    left = w ? `<span>${w.icon}</span><span>${w.temp}°</span>` : '';
+    const d = new Date();
+    text = d.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
+  }
+  if (totalUnseen) right += `<span class="badge">✉ ${totalUnseen > 99 ? '99+' : totalUnseen}</span>`;
+
+  const sig = left + '|' + text + '|' + right;
+  if (sig === lastPill) return;
+  const textChanged = $('pillText').textContent !== text;
+  lastPill = sig;
+  $('pillLeft').innerHTML = left;
+  const pimg = $('pillLeft').querySelector('img');
+  if (pimg) pimg.onerror = () => pimg.replaceWith(document.createTextNode(isLive() ? '📺' : '♪'));
+  $('pillRight').innerHTML = right;
+  if (textChanged && hasMedia()) {
+    $('pillText').classList.add('fade');
+    setTimeout(() => { $('pillText').textContent = text; $('pillText').classList.remove('fade'); if (S.mode === 'compact') layout(); }, 180);
+  } else {
+    $('pillText').textContent = text;
+    if (S.mode === 'compact') layout();
+  }
+}
+
+// ---------- 音樂 ----------
+function renderMedia() {
+  const m = S.media;
+  if (!hasMedia()) { $('artBg').classList.remove('has'); layout(); renderPill(); return; }
+  $('title').textContent = m.title;
+  $('artist').textContent = [m.artist, m.album].filter(Boolean).join(' · ');
+  $('art').dataset.ph = m.live ? '📺' : '♪';
+  if (m.thumb) {
+    if ($('art').src !== m.thumb) { $('art').style.visibility = ''; $('art').src = m.thumb; }
+    $('artBg').style.backgroundImage = `url("${m.thumb}")`;
+    $('artBg').classList.add('has');
+  } else { $('art').removeAttribute('src'); $('art').style.visibility = 'hidden'; $('artBg').classList.remove('has'); }
+  $('artWrap').dataset.ph = m.live ? '📺' : '♪';
+  $('playIcon').innerHTML = isPlaying() ? ICON_PAUSE : ICON_PLAY;
+  $('cycle').classList.toggle('show', (m.sessions || 0) > 1);
+  $('dur').textContent = fmt(m.durationMs);
+  layout();
+  renderPill();
+}
+
+function renderLyrics() {
+  const L = S.lyrics;
+  const inner = $('lyricsInner');
+  S.lyricIdx = -2;
+  const msg = (t) => { inner.innerHTML = `<div class="lyric"></div><div class="lyric msg">${esc(t)}</div>`; inner.style.transform = 'translateY(0)'; };
+  if (!L || !hasMedia()) return msg('');
+  switch (L.status) {
+    case 'loading': return msg('搜尋歌詞中…');
+    case 'skip': return msg('');
+    case 'none': return msg('找不到這首歌的歌詞');
+    case 'instrumental': return msg('♪ 純音樂 ♪');
+    case 'error': return msg('歌詞載入失敗（網路問題）');
+    case 'plain': {
+      L.plainLines = L.plain.split(/\r?\n/).filter((x) => x.trim());
+      inner.innerHTML = L.plainLines.map((t) => `<div class="lyric">${esc(t)}</div>`).join('');
+      return;
+    }
+    case 'synced':
+      inner.innerHTML = L.lines.map((l, i) => `<div class="lyric" data-i="${i}">${esc(l.text) || '♪'}</div>`).join('');
+      return;
+  }
+}
+
+$('lyricsInner').addEventListener('click', (e) => {
+  const d = e.target.closest('.lyric[data-i]');
+  if (!d || !S.lyrics || S.lyrics.status !== 'synced') return;
+  const t = S.lyrics.lines[+d.dataset.i].t - offset();
+  api.media('seek', Math.max(0, t));
+  S.base = { pos: t, at: performance.now(), playing: S.base.playing };
+});
+
+function findIdx(lines, pos) {
+  let lo = 0, hi = lines.length - 1, ans = -1;
+  while (lo <= hi) { const mid = (lo + hi) >> 1; if (lines[mid].t <= pos) { ans = mid; lo = mid + 1; } else hi = mid - 1; }
+  return ans;
+}
+
+function tick() {
+  if (hasMedia()) {
+    const pos = position();
+    const dur = S.media.durationMs || 0;
+    $('cur').textContent = fmt(pos);
+    $('fill').style.width = dur ? Math.min(100, (pos / dur) * 100) + '%' : '0';
+    const L = S.lyrics;
+    let idx = -1, list = null;
+    if (L && L.status === 'synced' && L.lines.length) { idx = findIdx(L.lines, pos + offset()); list = L.lines; }
+    else if (L && L.status === 'plain' && L.plainLines && dur) { idx = Math.floor((pos / dur) * L.plainLines.length); list = L.plainLines; }
+    if (list && idx !== S.lyricIdx) {
+      S.lyricIdx = idx;
+      const nodes = $('lyricsInner').children;
+      for (let i = 0; i < nodes.length; i++) nodes[i].classList.toggle('active', i === idx);
+      $('lyricsInner').style.transform = `translateY(${(1 - Math.max(idx, 0)) * 28}px)`;
+      renderPill();
+    }
+  }
+  requestAnimationFrame(tick);
+}
+
+$('bar').addEventListener('click', (e) => {
+  if (!hasMedia() || !S.media.durationMs) return;
+  const r = $('bar').getBoundingClientRect();
+  const t = ((e.clientX - r.left) / r.width) * S.media.durationMs;
+  api.media('seek', t);
+  S.base = { pos: t, at: performance.now(), playing: S.base.playing };
+});
+$('art').onerror = () => { $('art').style.visibility = 'hidden'; $('artBg').classList.remove('has'); };
+$('play').onclick = () => api.media('toggle');
+$('prev').onclick = () => api.media('prev');
+$('next').onclick = () => api.media('next');
+$('cycle').onclick = () => api.media('cycle');
+$('gear').onclick = () => api.openSettings();
+
+// ---------- 小卡片 ----------
+function renderTiles() {
+  const w = S.weather;
+  $('tWeather').style.display = S.config && !S.config.weather.enabled ? 'none' : '';
+  $('tWeather').innerHTML = !w ? `<div class="big">🌡️ --</div><div class="small">載入天氣中…</div>`
+    : w.error ? `<div class="big">🌡️ --</div><div class="small warn">${esc(w.error)}</div>`
+    : `<div class="big">${w.icon} ${w.temp}°</div><div class="small">${esc(w.city)} ${esc(w.desc)} ${w.min}°/${w.max}° ☔${w.rain ?? 0}%</div>`;
+  $('tWeather').title = w && !w.error ? `體感 ${w.feels}° · 濕度 ${w.humidity}% · 風速 ${w.wind} km/h` : '';
+
+  const accs = S.mail;
+  const totalNew = accs.reduce((n, a) => n + (a.newCount || 0), 0);
+  const err = accs.find((a) => a.error);
+  const pname = (p) => (p === 'gmail' ? 'Gmail' : p === 'yahoo' ? 'Yahoo' : 'IMAP');
+  const short = (n) => (n >= 10000 ? (n / 1000).toFixed(0) + 'k' : n);
+  $('tMail').style.display = S.config && !S.config.mail.enabled ? 'none' : '';
+  $('tMail').innerHTML = !accs.length ? `<div class="big">✉️ –</div><div class="small">點此設定信箱</div>`
+    : `<div class="big">✉️ ${totalNew ? totalNew + ' 封新信' : '沒有新信'}</div><div class="small ${err ? 'warn' : ''}">${err ? '⚠ ' + esc(err.error)
+      : '未讀 ' + accs.map((a) => `${pname(a.provider)} ${short(a.unseen)}`).join(' · ')}</div>`;
+  $('tMail').title = accs.map((a) => `${a.email}：${a.error || `新信 ${a.newCount || 0} 封、收件匣未讀 ${a.unseen} 封`}`).join('\n');
+
+  const r = S.reminders;
+  if (r) {
+    $('tWater').style.display = r.water.enabled ? '' : 'none';
+    $('tWater').innerHTML = `<div class="big">💧 ${r.water.cups}/${r.water.goal}<span class="minus" id="undoCup" title="少算一杯">−</span></div>
+      <div class="small">${r.active ? `${r.water.nextMin} 分後提醒` : '休息時段'}</div>`;
+    $('tSit').style.display = r.sit.enabled ? '' : 'none';
+    const long = r.sit.sittingMin >= r.sit.intervalMin;
+    $('tSit').innerHTML = `<div class="big">${long ? '🧍' : '🪑'} ${r.sit.sittingMin} 分</div>
+      <div class="small ${long ? 'warn' : ''}">${long ? '該起來動一動了' : `每 ${r.sit.intervalMin} 分提醒`}</div>`;
+  }
+}
+
+$('tMail').onclick = () => {
+  const acc = S.mail.find((a) => a.newCount > 0) || S.mail.find((a) => a.unseen > 0) || S.mail[0];
+  if (acc) api.openMail(acc.id); else api.openSettings();
+};
+$('tWater').title = '點一下記錄喝了一杯';
+$('tWater').onclick = (e) => {
+  if (e.target.id === 'undoCup') { api.reminder('water', 'undo'); return; }
+  api.reminder('water', 'done');
+};
+$('tSit').onclick = () => api.reminder('sit', 'done');
+
+function renderClock() {
+  const d = new Date();
+  $('bigClock').textContent = d.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
+  $('bigDate').textContent = d.toLocaleDateString('zh-TW', { month: 'long', day: 'numeric', weekday: 'long' });
+  if (!hasMedia()) renderPill();
+}
+
+// ---------- 通知 ----------
+function chime(type) {
+  if (!S.config || !S.config.reminders.sound) return;
+  try {
+    const ac = new AudioContext();
+    if (type === 'update') return;
+    const notes = type === 'mail' ? [880, 1320] : type === 'water' ? [660, 880, 1100] : [523, 659, 784];
+    notes.forEach((f, i) => {
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      const t = ac.currentTime + i * 0.13;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.12, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + 0.55);
+    });
+    setTimeout(() => ac.close(), 1500);
+  } catch { /* ignore */ }
+}
+
+function pushAlert(a) {
+  if (a.type !== 'mail') S.alertQueue = S.alertQueue.filter((x) => x.type !== a.type);
+  if (S.alert && S.alert.type === a.type && a.type !== 'mail') { S.alert = a; showAlert(a); return; }
+  S.alertQueue.push(a);
+  if (!S.alert) nextAlert();
+}
+
+function nextAlert() {
+  clearTimeout(S.alertTimer);
+  S.alert = S.alertQueue.shift() || null;
+  if (!S.alert) { setMode(S.hover ? 'expanded' : 'compact'); return; }
+  showAlert(S.alert);
+}
+
+function showAlert(a) {
+  let icon, title, text, actions;
+  if (a.type === 'mail') {
+    icon = '✉️';
+    const n = a.messages.length;
+    title = `${a.provider} · ${n > 1 ? n + ' 封新郵件' : esc(a.messages[0].from)}`;
+    text = n > 1 ? a.messages.slice(0, 3).map((m) => esc(m.from) + '：' + esc(m.subject)).join('<br>') : esc(a.messages[0].subject);
+    actions = [['開啟', 'primary', () => { api.openMail(a.id); nextAlert(); }], ['關閉', '', nextAlert]];
+  } else if (a.type === 'update') {
+    icon = '⬆️'; title = a.title; text = esc(a.text);
+    actions = a.ready
+      ? [['重新啟動更新', 'primary', () => { api.installUpdate(); nextAlert(); }], ['稍後', '', nextAlert]]
+      : [['好', 'primary', nextAlert]];
+  } else if (a.type === 'water') {
+    icon = '💧'; title = '該喝水囉！';
+    text = `今天已經喝了 ${a.cups} / ${a.goal} 杯`;
+    actions = [['喝了 +1', 'primary', () => { api.reminder('water', 'done'); nextAlert(); }], ['10 分鐘後', '', () => { api.reminder('water', 'snooze'); nextAlert(); }]];
+  } else if (a.type === 'sit') {
+    icon = '🧍'; title = '坐太久了，起來動一動';
+    text = `已經連續坐了 ${a.minutes} 分鐘，伸展一下、走一走吧`;
+    actions = [['我起來了', 'primary', () => { api.reminder('sit', 'done'); nextAlert(); }], ['10 分鐘後', '', () => { api.reminder('sit', 'snooze'); nextAlert(); }]];
+  }
+  $('alertIcon').className = 'alert-icon ' + a.type;
+  $('alertIcon').textContent = icon;
+  $('alertTitle').innerHTML = title;
+  $('alertText').innerHTML = text;
+  const box = $('alertActions');
+  box.innerHTML = '';
+  for (const [label, cls, fn] of actions) {
+    const b = document.createElement('button');
+    b.textContent = label; b.className = cls; b.onclick = (e) => { e.stopPropagation(); fn(); };
+    box.appendChild(b);
+  }
+  setMode('alert');
+  bump();
+  chime(a.type);
+  if (!S.hover) scheduleAlertClose(a.type === 'mail' ? 8000 : a.type === 'update' && !a.ready ? 5000 : 60000);
+}
+
+function scheduleAlertClose(ms) {
+  clearTimeout(S.alertTimer);
+  S.alertTimer = setTimeout(nextAlert, ms);
+}
+
+// ---------- 事件 ----------
+api.onConfig((c) => { S.config = c; renderTiles(); renderPill(); });
+api.onMedia((m) => {
+  const prevKey = S.media && S.media.key;
+  S.media = m;
+  if (m && m.has) {
+    const playing = m.status === 'playing';
+    const predicted = position();
+    // 只有在差距明顯時才校正，避免進度條抖動
+    if (!S.base.at || prevKey !== m.key || Math.abs(predicted - m.positionMs) > 1200 || playing !== S.base.playing) {
+      S.base = { pos: m.positionMs, at: performance.now(), playing };
+    }
+  }
+  if (prevKey !== (m && m.key)) S.lyricIdx = -2;
+  renderMedia();
+});
+api.onLyrics((l) => { S.lyrics = l; renderLyrics(); renderPill(); });
+api.onWeather((w) => { S.weather = w; renderTiles(); renderPill(); });
+api.onMail((list) => { S.mail = list || []; renderTiles(); renderPill(); });
+api.onReminders((r) => { S.reminders = r; renderTiles(); });
+api.onAlert(pushAlert);
+api.onAlertDismiss((type) => {
+  S.alertQueue = S.alertQueue.filter((x) => x.type !== type);
+  if (S.alert && S.alert.type === type) nextAlert();
+});
+
+(async () => {
+  const st = await api.getState();
+  S.config = st.config; S.weather = st.weather; S.mail = st.mail || []; S.reminders = st.reminders;
+  if (st.media) { S.media = st.media; S.base = { pos: st.media.positionMs || 0, at: performance.now(), playing: st.media.status === 'playing' }; }
+  S.lyrics = st.lyrics;
+  renderMedia(); renderLyrics(); renderTiles(); renderClock();
+  setMode('compact');
+  setInterval(renderClock, 10 * 1000);
+  requestAnimationFrame(tick);
+})();

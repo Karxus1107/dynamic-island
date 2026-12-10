@@ -1,0 +1,220 @@
+const { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage, shell, globalShortcut } = require('electron');
+const path = require('path');
+const crypto = require('crypto');
+const store = require('./lib/store');
+const media = require('./lib/media');
+const lyrics = require('./lib/lyrics');
+const weather = require('./lib/weather');
+const { watcher: mail, testAccount } = require('./lib/mail');
+const reminders = require('./lib/reminders');
+const updater = require('./lib/updater');
+
+if (!app.requestSingleInstanceLock()) { app.quit(); }
+app.setAppUserModelId('local.dynamic.island');
+
+const W = 600, H = 380;
+let island = null, settingsWin = null, tray = null, weatherTimer = null;
+const snapshot = { media: null, lyrics: null, weather: null, mail: [], reminders: null };
+let lyricsKey = '', thumb = null;
+
+const send = (ch, data) => { if (island && !island.isDestroyed()) island.webContents.send(ch, data); };
+
+function placeIsland() {
+  if (!island) return;
+  const b = screen.getPrimaryDisplay().bounds;
+  island.setBounds({ x: Math.round(b.x + (b.width - W) / 2), y: b.y + (store.get().ui.topOffset || 0), width: W, height: H });
+}
+
+function createIsland() {
+  island = new BrowserWindow({
+    width: W, height: H, frame: false, transparent: true, resizable: false, movable: false,
+    minimizable: false, maximizable: false, alwaysOnTop: true, skipTaskbar: true, focusable: false,
+    hasShadow: false, show: false, backgroundColor: '#00000000',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false }
+  });
+  placeIsland();
+  island.setAlwaysOnTop(true, 'screen-saver');
+  island.setIgnoreMouseEvents(true, { forward: true });
+  island.loadFile(path.join(__dirname, 'src', 'island.html'));
+  island.once('ready-to-show', () => island.showInactive());
+  island.on('closed', () => { island = null; });
+}
+
+function openSettings() {
+  if (settingsWin && !settingsWin.isDestroyed()) { settingsWin.show(); settingsWin.focus(); return; }
+  settingsWin = new BrowserWindow({
+    width: 620, height: 820, title: '靈動島設定', autoHideMenuBar: true, backgroundColor: '#111',
+    icon: path.join(__dirname, 'assets', 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false }
+  });
+  settingsWin.loadFile(path.join(__dirname, 'src', 'settings.html'));
+  settingsWin.on('closed', () => { settingsWin = null; });
+}
+
+function toggleIsland() {
+  if (!island) return;
+  if (island.isVisible()) island.hide(); else island.showInactive();
+  buildTray();
+}
+
+function buildTray() {
+  const s = store.get();
+  const menu = Menu.buildFromTemplate([
+    { label: island && island.isVisible() ? '隱藏靈動島' : '顯示靈動島', click: toggleIsland },
+    { label: '設定…', click: openSettings },
+    { type: 'separator' },
+    { label: '立即更新天氣', click: refreshWeather },
+    { label: '立即檢查信件', click: () => mail.poll() },
+    { label: `檢查更新（目前 v${app.getVersion()}）`, click: () => updater.check(true) },
+    { label: '開機自動啟動', type: 'checkbox', checked: !!s.ui.autoStart, click: (i) => { s.ui.autoStart = i.checked; store.save(s); applyAutoStart(); } },
+    { type: 'separator' },
+    { label: '結束', click: () => app.quit() }
+  ]);
+  tray.setContextMenu(menu);
+}
+
+function applyAutoStart() {
+  if (process.platform === 'win32' || process.platform === 'darwin') {
+    app.setLoginItemSettings({ openAtLogin: !!store.get().ui.autoStart });
+  }
+}
+
+// ---------- 音樂 ----------
+let keySince = 0;
+const artTried = new Set();
+const art = require('./lib/art');
+
+async function onMediaState(st) {
+  if (st.type !== 'state') return;
+  const key = st.has ? `${st.title}|${st.artist}` : '';
+  const src = st.has ? art.detect(st) : { site: null };
+  const live = st.has && (src.site === 'twitch' || !(st.durationMs > 0));
+  if (key !== lyricsKey) {
+    lyricsKey = key; thumb = null; keySince = Date.now();
+    snapshot.lyrics = null;
+    send('lyrics', { key, status: !key ? 'none' : live ? 'skip' : 'loading', lines: [] });
+    if (key && st.title && !live) {
+      const res = await lyrics.find(st);
+      if (lyricsKey === key) { snapshot.lyrics = { key, ...res }; send('lyrics', snapshot.lyrics); }
+    } else if (key) {
+      snapshot.lyrics = { key, status: 'skip', lines: [] };
+    }
+  }
+  // Twitch：不用系統給的直播預覽圖，改用主播頭像
+  if (st.thumb && src.site !== 'twitch') thumb = st.thumb;
+  const wait = src.site === 'twitch' ? 0 : 2500;
+  if (key && !thumb && !artTried.has(key) && Date.now() - keySince >= wait) {
+    artTried.add(key);
+    art.fallback(st).then((url) => { if (url && lyricsKey === key) { thumb = url; send('media', { ...snapshot.media, thumb }); } });
+  }
+  snapshot.media = { ...st, thumb: thumb || null, key, live, site: src.site };
+  send('media', snapshot.media);
+}
+
+// ---------- 天氣 ----------
+async function refreshWeather() {
+  const cfg = store.get().weather;
+  if (!cfg.enabled) { snapshot.weather = null; send('weather', null); return; }
+  try { snapshot.weather = await weather.fetchWeather(cfg); }
+  catch (e) { snapshot.weather = { error: e.message }; }
+  send('weather', snapshot.weather);
+}
+
+// ---------- 啟動各模組 ----------
+function startModules() {
+  const s = store.get();
+  media.stop();
+  if (s.music.enabled) media.start(s.music.sourceFilter);
+  else { snapshot.media = null; send('media', null); }
+
+  mail.start(s.mail, (acc) => store.decrypt(acc.password));
+
+  reminders.start(s.reminders, s.stats, (stats) => { const cur = store.get(); cur.stats = stats; store.save(cur); });
+
+  weather.resetLocation();
+  refreshWeather();
+  if (weatherTimer) clearInterval(weatherTimer);
+  weatherTimer = setInterval(refreshWeather, 15 * 60 * 1000);
+
+  send('config', publicConfig());
+  placeIsland();
+  applyAutoStart();
+}
+
+function publicConfig() {
+  const s = store.get();
+  return {
+    ...s,
+    mail: { ...s.mail, accounts: s.mail.accounts.map(({ password, ...a }) => ({ ...a, hasPassword: !!password })) }
+  };
+}
+
+media.on('state', onMediaState);
+mail.on('update', (list) => { snapshot.mail = list; send('mail', list); });
+mail.on('new', (n) => send('alert', { type: 'mail', ...n }));
+reminders.on('status', (st) => { snapshot.reminders = st; send('reminders', st); });
+reminders.on('alert', (a) => send('alert', a));
+reminders.on('dismiss', (t) => send('alert-dismiss', t));
+
+// ---------- IPC ----------
+ipcMain.on('island:mouse', (_e, ignore) => { if (island) island.setIgnoreMouseEvents(!!ignore, { forward: true }); });
+ipcMain.on('media:cmd', (_e, c, arg) => media.command(c, arg));
+ipcMain.on('mail:open', (_e, id) => { mail.clearNew(id); const url = mail.webUrl(id); if (url) shell.openExternal(url); });
+ipcMain.on('reminder:action', (_e, type, act) => reminders.action(type, act));
+ipcMain.on('settings:open', openSettings);
+ipcMain.on('update:install', () => updater.install());
+ipcMain.handle('state:get', () => ({ ...snapshot, config: publicConfig() }));
+ipcMain.handle('settings:get', () => publicConfig());
+
+ipcMain.handle('settings:save', (_e, incoming) => {
+  const cur = store.get();
+  const accounts = (incoming.mail.accounts || []).map((a) => {
+    const old = cur.mail.accounts.find((o) => o.id === a.id);
+    const out = { id: a.id || crypto.randomUUID(), provider: a.provider, email: (a.email || '').trim(), host: a.host || '', port: a.port || '' };
+    out.password = a.newPassword ? store.encrypt(a.newPassword.replace(/\s+/g, '')) : (old ? old.password : '');
+    return out;
+  });
+  store.save({ ...incoming, mail: { ...incoming.mail, accounts }, stats: cur.stats });
+  startModules();
+  buildTray();
+  return publicConfig();
+});
+
+ipcMain.handle('mail:test', async (_e, a) => {
+  const cur = store.get();
+  const old = cur.mail.accounts.find((o) => o.id === a.id);
+  const pw = a.newPassword ? a.newPassword.replace(/\s+/g, '') : (old ? store.decrypt(old.password) : '');
+  if (!pw) return { ok: false, error: '請先輸入應用程式密碼' };
+  try { return await testAccount(a, pw); }
+  catch (e) { return { ok: false, error: e.authenticationFailed ? '登入失敗：帳號或應用程式密碼錯誤' : (e.responseText || e.message) }; }
+});
+
+ipcMain.handle('weather:test', async (_e, city) => {
+  try { const g = await weather.geocode(city); return { ok: true, ...g }; }
+  catch (e) { return { ok: false, error: e.message }; }
+});
+
+ipcMain.on('open-external', (_e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });
+
+// ---------- App ----------
+app.whenReady().then(() => {
+  const firstRun = !require('fs').existsSync(path.join(app.getPath('userData'), 'settings.json'));
+  store.load();
+  if (firstRun) store.save(store.get());
+  createIsland();
+  tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon.png')).resize({ width: 16, height: 16 }));
+  tray.setToolTip('靈動島');
+  tray.on('click', toggleIsland);
+  buildTray();
+  globalShortcut.register('Control+Alt+I', toggleIsland);
+  screen.on('display-metrics-changed', placeIsland);
+  screen.on('display-added', placeIsland);
+  screen.on('display-removed', placeIsland);
+  startModules();
+  if (firstRun) openSettings(); // 第一次啟動時打開設定
+  updater.start((a) => send('alert', a));
+});
+
+app.on('second-instance', openSettings);
+app.on('window-all-closed', (e) => e.preventDefault());
+app.on('will-quit', () => { globalShortcut.unregisterAll(); media.stop(); mail.stop(); });

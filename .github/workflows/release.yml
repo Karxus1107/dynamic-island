@@ -1,0 +1,22 @@
+# 推送 v* 標籤（例如 v1.1.0）時，在 Windows 上打包安裝檔並發佈到 GitHub Releases，
+# 已安裝的靈動島會自動下載更新。
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx electron-builder --win nsis --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

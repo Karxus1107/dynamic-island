@@ -1,0 +1,29 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+const on = (ch) => (cb) => ipcRenderer.on(ch, (_e, d) => cb(d));
+
+contextBridge.exposeInMainWorld('island', {
+  getState: () => ipcRenderer.invoke('state:get'),
+  setIgnoreMouse: (ignore) => ipcRenderer.send('island:mouse', ignore),
+  media: (c, arg) => ipcRenderer.send('media:cmd', c, arg),
+  openMail: (id) => ipcRenderer.send('mail:open', id),
+  reminder: (type, act) => ipcRenderer.send('reminder:action', type, act),
+  openSettings: () => ipcRenderer.send('settings:open'),
+  installUpdate: () => ipcRenderer.send('update:install'),
+  onMedia: on('media'),
+  onLyrics: on('lyrics'),
+  onWeather: on('weather'),
+  onMail: on('mail'),
+  onReminders: on('reminders'),
+  onAlert: on('alert'),
+  onAlertDismiss: on('alert-dismiss'),
+  onConfig: on('config')
+});
+
+contextBridge.exposeInMainWorld('settings', {
+  get: () => ipcRenderer.invoke('settings:get'),
+  save: (s) => ipcRenderer.invoke('settings:save', s),
+  testMail: (a) => ipcRenderer.invoke('mail:test', a),
+  testCity: (c) => ipcRenderer.invoke('weather:test', c),
+  open: (url) => ipcRenderer.send('open-external', url)
+});

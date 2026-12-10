@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <title>靈動島設定</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #111; color: #eee; font: 14px "Segoe UI", "Microsoft JhengHei UI", sans-serif; }
+    main { padding: 20px 24px 90px; max-width: 600px; margin: auto; }
+    h1 { font-size: 22px; margin: 0 0 16px; }
+    fieldset { border: 1px solid #2a2a2a; border-radius: 14px; padding: 14px 16px 16px; margin: 0 0 16px; background: #181818; }
+    legend { padding: 0 6px; font-weight: 700; font-size: 15px; }
+    label { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+    label > span:first-child { width: 150px; color: #bbb; flex: none; }
+    input[type=text], input[type=email], input[type=password], input[type=number], input[type=time], select {
+      background: #0d0d0d; color: #fff; border: 1px solid #333; border-radius: 8px; padding: 7px 9px; font: inherit; flex: 1; min-width: 0;
+    }
+    input[type=number] { max-width: 110px; }
+    input:focus, select:focus { outline: none; border-color: #0a84ff; }
+    .hint { color: #888; font-size: 12.5px; line-height: 1.6; margin: 6px 0 0; }
+    .hint a { color: #64d2ff; cursor: pointer; text-decoration: underline; }
+    button { font: inherit; border: 0; border-radius: 9px; padding: 7px 14px; cursor: pointer; background: #2c2c2e; color: #fff; }
+    button:hover { filter: brightness(1.2); }
+    button.primary { background: #0a84ff; }
+    button.danger { background: #3a1a1a; color: #ff6b6b; }
+    .account { border: 1px solid #2a2a2a; border-radius: 12px; padding: 10px 12px; margin: 10px 0; background: #141414; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .status { font-size: 12.5px; }
+    .ok { color: #30d158; } .err { color: #ff6b6b; }
+    footer { position: fixed; bottom: 0; left: 0; right: 0; padding: 12px 24px; background: #111d; backdrop-filter: blur(8px); border-top: 1px solid #222; display: flex; gap: 10px; justify-content: flex-end; align-items: center; }
+    .custom-only { display: none; }
+    .account.custom .custom-only { display: flex; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>🏝️ 靈動島設定</h1>
+
+  <fieldset>
+    <legend>🎵 音樂與歌詞</legend>
+    <label><input type="checkbox" id="musicEnabled"> 顯示正在播放的音樂（YouTube Music）</label>
+    <label><input type="checkbox" id="lyricsInPill"> 收合時顯示目前這句歌詞</label>
+    <label><span>歌詞時間微調（毫秒）</span><input type="number" id="lyricsOffset" step="100"></label>
+    <label><span>只追蹤來源（選填）</span><input type="text" id="sourceFilter" placeholder="例如 chrome 或 msedge，留空 = 自動"></label>
+    <p class="hint">在 Chrome / Edge 開 <b>music.youtube.com</b> 播放（或安裝成 App）就會自動抓到。歌詞來自 LRCLIB；如果歌詞比歌聲早，請把微調設成負數。</p>
+  </fieldset>
+
+  <fieldset>
+    <legend>✉️ 信箱</legend>
+    <label><input type="checkbox" id="mailEnabled"> 檢查新郵件</label>
+    <label><span>每幾分鐘檢查一次</span><input type="number" id="mailInterval" min="1" max="60"></label>
+    <div id="accounts"></div>
+    <div class="row">
+      <button id="addGmail">＋ 新增 Gmail</button>
+      <button id="addYahoo">＋ 新增 Yahoo</button>
+      <button id="addCustom">＋ 其他 IMAP</button>
+    </div>
+    <p class="hint">
+      這裡要填的是<b>應用程式密碼</b>（16 碼），不是你平常登入的密碼。密碼會用 Windows 加密存在這台電腦上，只用來唯讀檢查收件匣。<br>
+      Gmail：需先開啟兩步驟驗證，再到 <a data-href="https://myaccount.google.com/apppasswords">Google 應用程式密碼</a> 建立。<br>
+      Yahoo：到 <a data-href="https://login.yahoo.com/account/security">Yahoo 帳戶安全性</a> →「產生應用程式密碼」。
+    </p>
+  </fieldset>
+
+  <fieldset>
+    <legend>🌤️ 天氣</legend>
+    <label><input type="checkbox" id="weatherEnabled"> 顯示當地天氣</label>
+    <label><span>位置</span>
+      <select id="weatherMode"><option value="auto">依網路位置自動判斷</option><option value="city">指定城市</option></select>
+    </label>
+    <label id="cityRow"><span>城市</span><input type="text" id="city" placeholder="例如 Taipei、台中、Kaohsiung"><button id="testCity">查詢</button></label>
+    <div class="status" id="cityStatus"></div>
+  </fieldset>
+
+  <fieldset>
+    <legend>💧 喝水與久坐提醒</legend>
+    <label><span>提醒時段</span><input type="time" id="activeStart"> 到 <input type="time" id="activeEnd"></label>
+    <label><input type="checkbox" id="sound"> 提醒時播放提示音</label>
+    <label><input type="checkbox" id="waterEnabled"> 喝水提醒</label>
+    <label><span>每幾分鐘提醒</span><input type="number" id="waterInterval" min="10" max="240"></label>
+    <label><span>每日目標（杯）</span><input type="number" id="waterGoal" min="1" max="30"></label>
+    <label><input type="checkbox" id="sitEnabled"> 久坐提醒</label>
+    <label><span>連續坐幾分鐘提醒</span><input type="number" id="sitInterval" min="10" max="240"></label>
+    <label><span>離開電腦幾分鐘算起身</span><input type="number" id="sitIdle" min="1" max="30"></label>
+    <p class="hint">電腦閒置超過設定時間或鎖定螢幕，久坐計時就會自動歸零。</p>
+  </fieldset>
+
+  <fieldset>
+    <legend>🖥️ 外觀與啟動</legend>
+    <label><span>距離螢幕頂端（px）</span><input type="number" id="topOffset" min="0" max="200"></label>
+    <label><input type="checkbox" id="autoStart"> 開機時自動啟動</label>
+    <p class="hint">快捷鍵 <b>Ctrl + Alt + I</b> 可以隱藏/顯示靈動島；系統匣圖示右鍵有更多選項。</p>
+  </fieldset>
+</main>
+<footer>
+  <span class="status" id="saveStatus"></span>
+  <button class="primary" id="save">儲存</button>
+</footer>
+<script src="settings.js"></script>
+</body>
+</html>
