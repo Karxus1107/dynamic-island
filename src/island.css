@@ -61,6 +61,7 @@ body.pos-bottom #island { margin-top: 0; margin-bottom: 4px; box-shadow: 0 -2px 
 .media-row { display: flex; align-items: center; gap: 12px; }
 .art-wrap { position: relative; width: 60px; height: 60px; border-radius: 14px; background: #222; flex: none; overflow: hidden; }
 .art-wrap::before { content: attr(data-ph); position: absolute; inset: 0; display: grid; place-items: center; font-size: 26px; color: #777; }
+.art-wrap.has-img::before { display: none; }
 .art { position: relative; width: 60px; height: 60px; object-fit: cover; display: block; }
 #expanded.live .progress, #expanded.live .lyrics, #expanded.video .lyrics { display: none; }
 .live-tag { background: #ff3b30; color: #fff; font-size: 10px; font-weight: 800; border-radius: 4px; padding: 0 5px; line-height: 16px; letter-spacing: .5px; }

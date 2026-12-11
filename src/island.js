@@ -118,10 +118,10 @@ function renderMedia() {
   $('artist').textContent = [m.artist, m.album].filter(Boolean).join(' · ');
   $('art').dataset.ph = (m.live || m.video) ? '📺' : '♪';
   if (m.thumb) {
-    if ($('art').src !== m.thumb) { $('art').style.visibility = ''; $('art').src = m.thumb; }
+    if ($('art').src !== m.thumb) { $('art').style.visibility = ''; $('artWrap').classList.remove('has-img'); $('art').src = m.thumb; }
     $('artBg').style.backgroundImage = `url("${m.thumb}")`;
     $('artBg').classList.add('has');
-  } else { $('art').removeAttribute('src'); $('art').style.visibility = 'hidden'; $('artBg').classList.remove('has'); }
+  } else { $('art').removeAttribute('src'); $('art').style.visibility = 'hidden'; $('artWrap').classList.remove('has-img'); $('artBg').classList.remove('has'); }
   $('artWrap').dataset.ph = (m.live || m.video) ? '📺' : '♪';
   $('playIcon').innerHTML = isPlaying() ? ICON_PAUSE : ICON_PLAY;
   $('cycle').classList.toggle('show', (m.sessions || 0) > 1);
@@ -195,7 +195,8 @@ $('bar').addEventListener('click', (e) => {
   api.media('seek', t);
   S.base = { pos: t, at: performance.now(), playing: S.base.playing };
 });
-$('art').onerror = () => { $('art').style.visibility = 'hidden'; $('artBg').classList.remove('has'); };
+$('art').onload = () => $('artWrap').classList.add('has-img'); // 圖片載入後隱藏底下的預設圖示，避免透明圖（例如 logo）透出兩層
+$('art').onerror = () => { $('artWrap').classList.remove('has-img'); $('art').style.visibility = 'hidden'; $('artBg').classList.remove('has'); };
 $('play').onclick = () => api.media('toggle');
 $('prev').onclick = () => api.media('prev');
 $('next').onclick = () => api.media('next');
