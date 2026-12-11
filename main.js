@@ -8,6 +8,7 @@ const weather = require('./lib/weather');
 const { watcher: mail, testAccount } = require('./lib/mail');
 const reminders = require('./lib/reminders');
 const updater = require('./lib/updater');
+const fullscreen = require('./lib/fullscreen');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 app.setAppUserModelId('local.dynamic.island');
@@ -40,7 +41,7 @@ function createIsland() {
   island.setAlwaysOnTop(true, 'screen-saver');
   island.setIgnoreMouseEvents(true, { forward: true });
   island.loadFile(path.join(__dirname, 'src', 'island.html'));
-  island.once('ready-to-show', () => island.showInactive());
+  island.once('ready-to-show', () => applyVisibility());
   island.on('closed', () => { island = null; });
 }
 
@@ -55,16 +56,29 @@ function openSettings() {
   settingsWin.on('closed', () => { settingsWin = null; });
 }
 
+// 顯示狀態 = 使用者沒有手動隱藏，而且（沒開全螢幕隱藏 或 目前沒有全螢幕程式）
+let userHidden = false;
+let fsActive = false;
+function applyVisibility() {
+  if (!island) return;
+  const suppressed = fsActive && store.get().ui.hideOnFullscreen !== false;
+  const show = !userHidden && !suppressed;
+  if (show && !island.isVisible()) { placeIsland(); island.showInactive(); island.setAlwaysOnTop(true, 'screen-saver'); }
+  if (!show && island.isVisible()) island.hide();
+  send('suppress', !show);
+}
+
 function toggleIsland() {
   if (!island) return;
-  if (island.isVisible()) island.hide(); else island.showInactive();
+  userHidden = island.isVisible();
+  applyVisibility();
   buildTray();
 }
 
 function buildTray() {
   const s = store.get();
   const menu = Menu.buildFromTemplate([
-    { label: island && island.isVisible() ? '隱藏靈動島' : '顯示靈動島', click: toggleIsland },
+    { label: userHidden ? '顯示靈動島' : '隱藏靈動島', click: toggleIsland },
     { label: '設定…', click: openSettings },
     { type: 'separator' },
     { label: '立即更新天氣', click: refreshWeather },
@@ -140,6 +154,8 @@ async function refreshWeather() {
 // ---------- 啟動各模組 ----------
 function startModules() {
   const s = store.get();
+  if (s.ui.hideOnFullscreen !== false) fullscreen.start(); else fullscreen.stop();
+  applyVisibility();
   media.stop();
   if (s.music.enabled) media.start(s.music.sourceFilter);
   else { snapshot.media = null; send('media', null); }
@@ -234,4 +250,6 @@ app.whenReady().then(() => {
 
 app.on('second-instance', openSettings);
 app.on('window-all-closed', (e) => e.preventDefault());
-app.on('will-quit', () => { globalShortcut.unregisterAll(); media.stop(); mail.stop(); });
+fullscreen.on('change', (active) => { fsActive = active; applyVisibility(); });
+
+app.on('will-quit', () => { globalShortcut.unregisterAll(); media.stop(); mail.stop(); fullscreen.stop(); });

@@ -270,15 +270,29 @@ function chime(type) {
   } catch { /* ignore */ }
 }
 
+// 全螢幕隱藏期間：通知先排隊，不顯示也不出聲，等靈動島回來再依序跳出
+S.suppressed = false;
+api.onSuppress((v) => {
+  S.suppressed = v;
+  if (v) {
+    if (S.alert) { clearTimeout(S.alertTimer); S.alertQueue.unshift(S.alert); S.alert = null; }
+    setMode('compact');
+  } else if (!S.alert && S.alertQueue.length) setTimeout(nextAlert, 600);
+});
+
 function pushAlert(a) {
   if (a.type !== 'mail') S.alertQueue = S.alertQueue.filter((x) => x.type !== a.type);
   if (S.alert && S.alert.type === a.type && a.type !== 'mail') { S.alert = a; showAlert(a); return; }
   S.alertQueue.push(a);
-  if (!S.alert) nextAlert();
+  // 打遊戲期間累積太多封新信時，只留最新 3 則
+  const mails = S.alertQueue.filter((x) => x.type === 'mail');
+  if (mails.length > 3) S.alertQueue = S.alertQueue.filter((x) => x.type !== 'mail' || mails.slice(-3).includes(x));
+  if (!S.alert && !S.suppressed) nextAlert();
 }
 
 function nextAlert() {
   clearTimeout(S.alertTimer);
+  if (S.suppressed) { S.alert = null; return; }
   S.alert = S.alertQueue.shift() || null;
   if (!S.alert) { setMode(S.hover ? 'expanded' : 'compact'); return; }
   showAlert(S.alert);

@@ -17,7 +17,8 @@ contextBridge.exposeInMainWorld('island', {
   onReminders: on('reminders'),
   onAlert: on('alert'),
   onAlertDismiss: on('alert-dismiss'),
-  onConfig: on('config')
+  onConfig: on('config'),
+  onSuppress: on('suppress')
 });
 
 contextBridge.exposeInMainWorld('settings', {
