@@ -21,8 +21,12 @@ const send = (ch, data) => { if (island && !island.isDestroyed()) island.webCont
 
 function placeIsland() {
   if (!island) return;
-  const b = screen.getPrimaryDisplay().bounds;
-  island.setBounds({ x: Math.round(b.x + (b.width - W) / 2), y: b.y + (store.get().ui.topOffset || 0), width: W, height: H });
+  // 用工作區域（扣掉工作列）計算，工作列在上/下、自動隱藏都能正確貼齊
+  const wa = screen.getPrimaryDisplay().workArea;
+  const ui = store.get().ui;
+  const off = ui.topOffset || 0;
+  const y = ui.position === 'bottom' ? wa.y + wa.height - H - off : wa.y + off;
+  island.setBounds({ x: Math.round(wa.x + (wa.width - W) / 2), y, width: W, height: H });
 }
 
 function createIsland() {

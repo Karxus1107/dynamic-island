@@ -72,6 +72,7 @@ function fill() {
   $('waterEnabled').checked = r.water.enabled; $('waterInterval').value = r.water.intervalMin; $('waterGoal').value = r.water.goal;
   $('sitEnabled').checked = r.sit.enabled; $('sitInterval').value = r.sit.intervalMin; $('sitIdle').value = r.sit.idleResetMin;
   $('topOffset').value = cfg.ui.topOffset;
+  $('position').value = cfg.ui.position || 'top';
   $('autoStart').checked = cfg.ui.autoStart;
 }
 
@@ -80,7 +81,7 @@ const num = (id, def) => { const v = Number($(id).value); return Number.isFinite
 $('save').onclick = async () => {
   const city = $('city').value.trim();
   const next = {
-    ui: { topOffset: num('topOffset', 6), autoStart: $('autoStart').checked, showLyricsInPill: $('lyricsInPill').checked },
+    ui: { position: $('position').value, topOffset: num('topOffset', 6), autoStart: $('autoStart').checked, showLyricsInPill: $('lyricsInPill').checked },
     music: { enabled: $('musicEnabled').checked, sourceFilter: $('sourceFilter').value.trim(), lyricsOffsetMs: num('lyricsOffset', 0) },
     mail: { enabled: $('mailEnabled').checked, intervalMin: Math.max(1, num('mailInterval', 2)), accounts: accounts.filter((a) => a.email.trim()) },
     weather: { enabled: $('weatherEnabled').checked, mode: $('weatherMode').value, city, label: tested && tested.city === city ? tested.label : (city === cfg.weather.city ? cfg.weather.label : '') },

@@ -17,6 +17,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
     height .5s cubic-bezier(.34, 1.36, .5, 1),
     border-radius .5s cubic-bezier(.34, 1.2, .5, 1);
 }
+/* 底部模式：貼齊視窗底部，展開時往上長 */
+body.pos-bottom { align-items: flex-end; }
+body.pos-bottom #island { margin-top: 0; margin-bottom: 4px; box-shadow: 0 -2px 18px rgba(0,0,0,.35); }
 #island.mode-expanded { border-radius: 34px; }
 #island.mode-alert { border-radius: 30px; }
 #island.bump { animation: bump .6s cubic-bezier(.34, 1.56, .64, 1); }

@@ -327,7 +327,8 @@ function scheduleAlertClose(ms) {
 }
 
 // ---------- 事件 ----------
-api.onConfig((c) => { S.config = c; renderTiles(); renderPill(); });
+function applyPosition() { document.body.classList.toggle('pos-bottom', !!(S.config && S.config.ui.position === 'bottom')); }
+api.onConfig((c) => { S.config = c; applyPosition(); renderTiles(); renderPill(); });
 api.onMedia((m) => {
   const prevKey = S.media && S.media.key;
   S.media = m;
@@ -354,7 +355,7 @@ api.onAlertDismiss((type) => {
 
 (async () => {
   const st = await api.getState();
-  S.config = st.config; S.weather = st.weather; S.mail = st.mail || []; S.reminders = st.reminders;
+  S.config = st.config; applyPosition(); S.weather = st.weather; S.mail = st.mail || []; S.reminders = st.reminders;
   if (st.media) { S.media = st.media; S.base = { pos: st.media.positionMs || 0, at: performance.now(), playing: st.media.status === 'playing' }; }
   S.lyrics = st.lyrics;
   renderMedia(); renderLyrics(); renderTiles(); renderClock();
