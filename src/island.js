@@ -14,6 +14,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const fmt = (ms) => { ms = Math.max(0, ms | 0); const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const hasMedia = () => S.media && S.media.has && S.media.title;
 const isLive = () => hasMedia() && S.media.live;
+const isVideo = () => hasMedia() && S.media.video;
 const isPlaying = () => hasMedia() && S.media.status === 'playing';
 const offset = () => (S.config && S.config.music.lyricsOffsetMs) || 0;
 const position = () => S.base.pos + (S.base.playing ? performance.now() - S.base.at : 0);
@@ -31,7 +32,7 @@ function setMode(mode) {
 function layout() {
   let w, h;
   if (S.mode === 'alert') { w = 440; h = 92; }
-  else if (S.mode === 'expanded') { w = 540; h = !hasMedia() ? 172 : isLive() ? 176 : 288; }
+  else if (S.mode === 'expanded') { w = 540; h = !hasMedia() ? 172 : isLive() ? 176 : isVideo() ? 204 : 288; }
   else {
     const text = $('pillText').textContent;
     const side = $('pillLeft').offsetWidth + $('pillRight').offsetWidth;
@@ -42,6 +43,7 @@ function layout() {
   el.style.height = h + 'px';
   $('expanded').classList.toggle('no-media', !hasMedia());
   $('expanded').classList.toggle('live', !!isLive());
+  $('expanded').classList.toggle('video', !!isVideo());
 }
 
 function bump() { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
@@ -67,7 +69,7 @@ el.addEventListener('mouseleave', () => {
 // ---------- 收合內容 ----------
 function currentLyricText() {
   const L = S.lyrics;
-  if (!L || isLive() || (S.media && L.key && L.key !== S.media.key) || L.status !== 'synced' || !L.lines.length) return '';
+  if (!L || isLive() || isVideo() || (S.media && L.key && L.key !== S.media.key) || L.status !== 'synced' || !L.lines.length) return '';
   const i = S.lyricIdx;
   return i >= 0 && L.lines[i] ? L.lines[i].text : '';
 }
@@ -78,7 +80,7 @@ function renderPill() {
   const totalUnseen = S.mail.reduce((n, a) => n + (a.newCount || 0), 0);
   if (hasMedia()) {
     const m = S.media;
-    left = m.thumb ? `<img src="${m.thumb}">` : (m.live ? '📺' : '♪');
+    left = m.thumb ? `<img src="${m.thumb}">` : ((m.live || m.video) ? '📺' : '♪');
     const lyric = S.config && S.config.ui.showLyricsInPill ? currentLyricText() : '';
     text = lyric || `${m.title}${m.artist ? ' — ' + m.artist : ''}`;
     right = `<div class="eq ${isPlaying() ? '' : 'paused'}"><i></i><i></i><i></i><i></i></div>`;
@@ -97,7 +99,7 @@ function renderPill() {
   lastPill = sig;
   $('pillLeft').innerHTML = left;
   const pimg = $('pillLeft').querySelector('img');
-  if (pimg) pimg.onerror = () => pimg.replaceWith(document.createTextNode(isLive() ? '📺' : '♪'));
+  if (pimg) pimg.onerror = () => pimg.replaceWith(document.createTextNode((isLive() || isVideo()) ? '📺' : '♪'));
   $('pillRight').innerHTML = right;
   if (textChanged && hasMedia()) {
     $('pillText').classList.add('fade');
@@ -114,13 +116,13 @@ function renderMedia() {
   if (!hasMedia()) { $('artBg').classList.remove('has'); layout(); renderPill(); return; }
   $('title').textContent = m.title;
   $('artist').textContent = [m.artist, m.album].filter(Boolean).join(' · ');
-  $('art').dataset.ph = m.live ? '📺' : '♪';
+  $('art').dataset.ph = (m.live || m.video) ? '📺' : '♪';
   if (m.thumb) {
     if ($('art').src !== m.thumb) { $('art').style.visibility = ''; $('art').src = m.thumb; }
     $('artBg').style.backgroundImage = `url("${m.thumb}")`;
     $('artBg').classList.add('has');
   } else { $('art').removeAttribute('src'); $('art').style.visibility = 'hidden'; $('artBg').classList.remove('has'); }
-  $('artWrap').dataset.ph = m.live ? '📺' : '♪';
+  $('artWrap').dataset.ph = (m.live || m.video) ? '📺' : '♪';
   $('playIcon').innerHTML = isPlaying() ? ICON_PAUSE : ICON_PLAY;
   $('cycle').classList.toggle('show', (m.sessions || 0) > 1);
   $('dur').textContent = fmt(m.durationMs);

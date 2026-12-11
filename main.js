@@ -100,14 +100,15 @@ function remember(key, url, sys) {
 async function onMediaState(st) {
   if (st.type !== 'state') return;
   const key = st.has ? `${st.title}|${st.artist}` : '';
-  const src = st.has ? art.detect(st) : { site: null };
-  const live = st.has && (src.site === 'twitch' || !(st.durationMs > 0));
+  const src = st.has ? art.detect(st) : { site: null, kind: 'music' };
+  const live = st.has && src.kind === 'live';
+  const video = st.has && src.kind === 'video';
   if (key !== lyricsKey) {
     lyricsKey = key; keySince = Date.now(); artTriedFor = '';
     const cached = thumbCache.get(key); thumb = cached ? cached.url : null; sysThumb = cached ? cached.sys : false;
     snapshot.lyrics = null;
-    send('lyrics', { key, status: !key ? 'none' : live ? 'skip' : 'loading', lines: [] });
-    if (key && st.title && !live) {
+    send('lyrics', { key, status: !key ? 'none' : (live || video) ? 'skip' : 'loading', lines: [] });
+    if (key && st.title && !live && !video) {
       const res = await lyrics.find(st);
       if (lyricsKey === key) { snapshot.lyrics = { key, ...res }; send('lyrics', snapshot.lyrics); }
     } else if (key) {
@@ -123,7 +124,7 @@ async function onMediaState(st) {
       if (url && lyricsKey === key && !sysThumb) { thumb = url; remember(key, url, false); send('media', { ...snapshot.media, thumb }); }
     });
   }
-  snapshot.media = { ...st, thumb: thumb || null, key, live, site: src.site };
+  snapshot.media = { ...st, thumb: thumb || null, key, live, video, site: src.site };
   send('media', snapshot.media);
 }
 
