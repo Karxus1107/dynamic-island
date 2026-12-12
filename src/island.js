@@ -3,7 +3,7 @@ const api = window.island;
 const el = $('island');
 
 const S = {
-  config: null, media: null, lyrics: null, weather: null, mail: [], reminders: null,
+  config: null, media: null, lyrics: null, weather: null, mail: [], reminders: null, battery: [],
   base: { pos: 0, at: 0, playing: false }, lyricIdx: -2, mode: 'compact', hover: false,
   alert: null, alertQueue: [], alertTimer: null
 };
@@ -32,7 +32,7 @@ function setMode(mode) {
 function layout() {
   let w, h;
   if (S.mode === 'alert') { w = 440; h = 92; }
-  else if (S.mode === 'expanded') { w = 540; h = !hasMedia() ? 172 : isLive() ? 176 : isVideo() ? 204 : 288; }
+  else if (S.mode === 'expanded') { w = 540; h = (!hasMedia() ? 172 : isLive() ? 176 : isVideo() ? 204 : 288) + (battShown().length ? 32 : 0); }
   else {
     const text = $('pillText').textContent;
     const side = $('pillLeft').offsetWidth + $('pillRight').offsetWidth;
@@ -91,6 +91,7 @@ function renderPill() {
     const d = new Date();
     text = d.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
   }
+  right += pillBattery();
   if (totalUnseen) right += `<span class="badge">✉ ${totalUnseen > 99 ? '99+' : totalUnseen}</span>`;
 
   const sig = left + '|' + text + '|' + right;
@@ -203,6 +204,52 @@ $('next').onclick = () => api.media('next');
 $('cycle').onclick = () => api.media('cycle');
 $('gear').onclick = () => api.openSettings();
 
+// ---------- 裝置電量 ----------
+const svg = (body, fill) => `<svg viewBox="0 0 24 24" class="ico" ${fill ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'}>${body}</svg>`;
+const GLYPH = {
+  mouse: svg('<rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 7v4"/>'),
+  headset: svg('<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4.5" height="7" rx="1.8"/><rect x="16.5" y="14" width="4.5" height="7" rx="1.8"/>'),
+  gamepad: svg('<path d="M7 7h10a4 4 0 0 1 4 4l.6 5.2a2.4 2.4 0 0 1-4.3 1.8L15.5 16h-7l-1.8 2a2.4 2.4 0 0 1-4.3-1.8L3 11a4 4 0 0 1 4-4z"/><path d="M8.5 10v3M7 11.5h3M15.5 10.5h.01M17.5 12.5h.01"/>')
+};
+const MOON = svg('<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>', true);
+const BOLT = svg('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>', true);
+const battOn = () => !S.config || !S.config.battery || S.config.battery.enabled !== false;
+const lowPct = () => (S.config && S.config.battery && S.config.battery.lowPct) || 15;
+const battShown = () => (battOn() ? S.battery : []);
+// 綠 > 30%、黃 > 門檻、紅、藍 = 充電中
+function level(d) {
+  if (d.asleep) return 'asleep';
+  if (d.pct == null) return 'none';
+  if (d.charging) return 'chg';
+  return d.pct > 30 ? 'ok' : d.pct > lowPct() ? 'mid' : 'low';
+}
+const pctText = (d) => (d.pct == null ? '--' : `${d.approx ? '≈' : ''}${d.pct}%`);
+const SHORT = { logitech: '滑鼠', inzone: '耳機', dualsense: '手把' };
+
+function renderBattery() {
+  const list = battShown();
+  const row = $('battRow');
+  row.classList.toggle('has', list.length > 0);
+  row.innerHTML = list.map((d) => {
+    const lv = level(d);
+    const fill = d.pct == null ? 0 : Math.max(d.pct, 8); // 0~7% 也留一點紅色看得到
+    return `<div class="batt ${d.asleep ? 'asleep' : ''} ${lv === 'low' ? 'low-warn' : ''}" title="${esc(d.name)}：${esc(d.detail)}">
+      <span class="gl">${GLYPH[d.kind] || ''}${d.asleep ? `<span class="moon">${MOON}</span>` : ''}</span>
+      <span class="name">${esc(SHORT[d.id] || d.name)}</span>
+      <span class="cell ${lv}"><i style="width:${fill}%"></i>${d.charging && !d.asleep ? `<span class="bolt">${BOLT}</span>` : ''}</span>
+      <span class="pct">${pctText(d)}</span></div>`;
+  }).join('');
+  layout();
+  renderPill();
+}
+
+function pillBattery() {
+  const mode = (S.config && S.config.battery && S.config.battery.pill) || 'low';
+  if (mode === 'never') return '';
+  const list = battShown().filter((d) => mode === 'always' || level(d) === 'low');
+  return list.map((d) => `<span class="pbatt ${level(d)}" title="${esc(d.name)}"><span class="gl">${GLYPH[d.kind] || ''}</span>${pctText(d)}</span>`).join('');
+}
+
 // ---------- 小卡片 ----------
 function renderTiles() {
   const w = S.weather;
@@ -259,7 +306,7 @@ function chime(type) {
   try {
     const ac = new AudioContext();
     if (type === 'update') return;
-    const notes = type === 'mail' ? [880, 1320] : type === 'water' ? [660, 880, 1100] : [523, 659, 784];
+    const notes = type === 'mail' ? [880, 1320] : type === 'battery' ? [784, 523] : type === 'water' ? [660, 880, 1100] : [523, 659, 784];
     notes.forEach((f, i) => {
       const o = ac.createOscillator(), g = ac.createGain();
       o.type = 'sine'; o.frequency.value = f;
@@ -282,8 +329,9 @@ api.onSuppress((v) => {
 });
 
 function pushAlert(a) {
-  if (a.type !== 'mail') S.alertQueue = S.alertQueue.filter((x) => x.type !== a.type);
-  if (S.alert && S.alert.type === a.type && a.type !== 'mail') { S.alert = a; showAlert(a); return; }
+  const same = (x) => x.type === a.type && (a.type !== 'battery' || x.id === a.id);
+  if (a.type !== 'mail') S.alertQueue = S.alertQueue.filter((x) => !same(x));
+  if (S.alert && same(S.alert) && a.type !== 'mail') { S.alert = a; showAlert(a); return; }
   S.alertQueue.push(a);
   // 打遊戲期間累積太多封新信時，只留最新 3 則
   const mails = S.alertQueue.filter((x) => x.type === 'mail');
@@ -312,6 +360,10 @@ function showAlert(a) {
     actions = a.ready
       ? [['重新啟動更新', 'primary', () => { api.installUpdate(); nextAlert(); }], ['稍後', '', nextAlert]]
       : [['好', 'primary', nextAlert]];
+  } else if (a.type === 'battery') {
+    icon = '🪫'; title = `${esc(a.name)} 電量低`;
+    text = `剩下 ${a.approx ? '約 ' : ''}${a.pct}%，記得充電` + (a.kind === 'headset' && a.detail ? `<br>${esc(a.detail)}` : '');
+    actions = [['好', 'primary', nextAlert]];
   } else if (a.type === 'water') {
     icon = '💧'; title = '該喝水囉！';
     text = `今天已經喝了 ${a.cups} / ${a.goal} 杯`;
@@ -335,7 +387,7 @@ function showAlert(a) {
   setMode('alert');
   bump();
   chime(a.type);
-  if (!S.hover) scheduleAlertClose(a.type === 'mail' ? 8000 : a.type === 'update' && !a.ready ? 5000 : 60000);
+  if (!S.hover) scheduleAlertClose(a.type === 'mail' ? 8000 : a.type === 'battery' ? 15000 : a.type === 'update' && !a.ready ? 5000 : 60000);
 }
 
 function scheduleAlertClose(ms) {
@@ -345,7 +397,7 @@ function scheduleAlertClose(ms) {
 
 // ---------- 事件 ----------
 function applyPosition() { document.body.classList.toggle('pos-bottom', !!(S.config && S.config.ui.position === 'bottom')); }
-api.onConfig((c) => { S.config = c; applyPosition(); renderTiles(); renderPill(); });
+api.onConfig((c) => { S.config = c; applyPosition(); renderTiles(); renderBattery(); });
 api.onMedia((m) => {
   const prevKey = S.media && S.media.key;
   S.media = m;
@@ -364,6 +416,7 @@ api.onLyrics((l) => { S.lyrics = l; renderLyrics(); renderPill(); });
 api.onWeather((w) => { S.weather = w; renderTiles(); renderPill(); });
 api.onMail((list) => { S.mail = list || []; renderTiles(); renderPill(); });
 api.onReminders((r) => { S.reminders = r; renderTiles(); });
+api.onBattery((list) => { S.battery = list || []; renderBattery(); });
 api.onAlert(pushAlert);
 api.onAlertDismiss((type) => {
   S.alertQueue = S.alertQueue.filter((x) => x.type !== type);
@@ -372,10 +425,10 @@ api.onAlertDismiss((type) => {
 
 (async () => {
   const st = await api.getState();
-  S.config = st.config; applyPosition(); S.weather = st.weather; S.mail = st.mail || []; S.reminders = st.reminders;
+  S.config = st.config; applyPosition(); S.weather = st.weather; S.mail = st.mail || []; S.reminders = st.reminders; S.battery = st.battery || [];
   if (st.media) { S.media = st.media; S.base = { pos: st.media.positionMs || 0, at: performance.now(), playing: st.media.status === 'playing' }; }
   S.lyrics = st.lyrics;
-  renderMedia(); renderLyrics(); renderTiles(); renderClock();
+  renderMedia(); renderLyrics(); renderTiles(); renderBattery(); renderClock();
   setMode('compact');
   setInterval(renderClock, 10 * 1000);
   requestAnimationFrame(tick);

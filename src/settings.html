@@ -87,6 +87,18 @@
   </fieldset>
 
   <fieldset>
+    <legend>🔋 裝置電量</legend>
+    <label><input type="checkbox" id="battEnabled"> 顯示無線裝置電量（展開時在最下方）</label>
+    <label><span>收合時顯示</span>
+      <select id="battPill"><option value="low">只在電量低時顯示</option><option value="always">一律顯示</option><option value="never">不顯示</option></select>
+    </label>
+    <label><input type="checkbox" id="battAlert"> 電量低時跳出通知</label>
+    <label><span>低電量門檻（%）</span><input type="number" id="battLow" min="5" max="50"></label>
+    <p class="hint">支援 Logitech PRO 2 LIGHTSPEED（接收器，可與 G HUB 同時執行）、Sony INZONE Buds（USB 發射器，顯示左右耳與充電盒）、Sony DualSense（USB 或藍牙，只有 10 段精度）。
+    顏色：綠 &gt; 30%、黃 &gt; 門檻、紅、藍 = 充電中；滑鼠休眠時會變暗並保留最後讀值。滑鼠移到電量上可看詳細資訊。</p>
+  </fieldset>
+
+  <fieldset>
     <legend>🖥️ 外觀與啟動</legend>
     <label><span>顯示位置</span>
       <select id="position"><option value="top">螢幕頂端置中</option><option value="bottom">螢幕底部置中（工作列上方）</option></select>

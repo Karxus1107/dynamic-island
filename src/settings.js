@@ -75,6 +75,8 @@ function fill() {
   $('position').value = cfg.ui.position || 'top';
   $('hideOnFullscreen').checked = cfg.ui.hideOnFullscreen !== false;
   $('autoStart').checked = cfg.ui.autoStart;
+  const b = cfg.battery;
+  $('battEnabled').checked = b.enabled; $('battPill').value = b.pill || 'low'; $('battAlert').checked = b.lowAlert; $('battLow').value = b.lowPct;
 }
 
 const num = (id, def) => { const v = Number($(id).value); return Number.isFinite(v) && $(id).value !== '' ? v : def; };
@@ -86,6 +88,7 @@ $('save').onclick = async () => {
     music: { enabled: $('musicEnabled').checked, sourceFilter: $('sourceFilter').value.trim(), lyricsOffsetMs: num('lyricsOffset', 0) },
     mail: { enabled: $('mailEnabled').checked, intervalMin: Math.max(1, num('mailInterval', 2)), accounts: accounts.filter((a) => a.email.trim()) },
     weather: { enabled: $('weatherEnabled').checked, mode: $('weatherMode').value, city, label: tested && tested.city === city ? tested.label : (city === cfg.weather.city ? cfg.weather.label : '') },
+    battery: { enabled: $('battEnabled').checked, pill: $('battPill').value, lowAlert: $('battAlert').checked, lowPct: Math.min(50, Math.max(5, num('battLow', 15))) },
     reminders: {
       activeStart: $('activeStart').value || '09:00', activeEnd: $('activeEnd').value || '22:00', sound: $('sound').checked,
       water: { enabled: $('waterEnabled').checked, intervalMin: Math.max(10, num('waterInterval', 60)), goal: Math.max(1, num('waterGoal', 8)) },

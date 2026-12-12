@@ -119,6 +119,7 @@ body.pos-bottom #island { margin-top: 0; margin-bottom: 4px; box-shadow: 0 -2px 
 .alert-icon.water { background: linear-gradient(135deg, #0a84ff, #64d2ff); }
 .alert-icon.sit { background: linear-gradient(135deg, #ff9f0a, #ffd60a); }
 .alert-icon.update { background: linear-gradient(135deg, #30d158, #64d2ff); }
+.alert-icon.battery { background: linear-gradient(135deg, #ff453a, #ff375f); }
 .alert-icon.mail { background: linear-gradient(135deg, #ff453a, #ff9f0a); }
 .alert-body { flex: 1; min-width: 0; }
 .alert-title { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -127,3 +128,32 @@ body.pos-bottom #island { margin-top: 0; margin-bottom: 4px; box-shadow: 0 -2px 
 .alert-actions button { padding: 5px 14px; border-radius: 13px; background: rgba(255,255,255,.14); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .alert-actions button.primary { background: #0a84ff; }
 .alert-actions button:hover { filter: brightness(1.2); }
+
+/* ---------- 裝置電量 ---------- */
+.gl { position: relative; display: inline-grid; place-items: center; flex: none; }
+.ico { width: 15px; height: 15px; display: block; }
+.batt-row { display: none; gap: 8px; margin-top: -2px; }
+.batt-row.has { display: flex; }
+.batt { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 10px;
+  border-radius: 13px; background: rgba(255,255,255,.08); font-size: 12px; white-space: nowrap; }
+.batt .gl { color: #64d2ff; }
+.batt .name { flex: 1; min-width: 0; color: #aaa; overflow: hidden; text-overflow: ellipsis; }
+.batt .pct { font-weight: 700; font-variant-numeric: tabular-nums; flex: none; }
+.batt.asleep .gl, .batt.asleep .pct { color: #777; }
+.batt .moon { position: absolute; right: -5px; top: -5px; color: #ffd60a; }
+.batt .moon .ico { width: 8px; height: 8px; }
+/* 電池外框：綠 > 30%、黃 > 15%、紅、藍 = 充電中 */
+.cell { position: relative; width: 24px; height: 12px; border: 1.5px solid #ccd; border-radius: 3.5px; flex: none; padding: 1.5px; }
+.cell::after { content: ""; position: absolute; right: -4px; top: 3px; width: 2px; height: 4px; border-radius: 0 1px 1px 0; background: #ccd; }
+.cell i { display: block; height: 100%; border-radius: 1.5px; background: #30d158; min-width: 2px; }
+.cell.mid i { background: #ffd60a; } .cell.low i { background: #ff453a; } .cell.chg i { background: #0a84ff; }
+.cell.none i { display: none; }
+.cell .bolt { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; filter: drop-shadow(0 0 1px #000); }
+.cell .bolt .ico { width: 9px; height: 9px; }
+.batt.asleep .cell, .batt.asleep .cell::after { border-color: #666; } .batt.asleep .cell::after { background: #666; }
+.batt.asleep .cell i { background: #666; }
+.batt.low-warn { background: rgba(255,69,58,.18); }
+/* 收合膠囊裡的小電量 */
+.pbatt { display: flex; align-items: center; gap: 3px; font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pbatt .ico { width: 13px; height: 13px; }
+.pbatt.low { color: #ff6961; } .pbatt.mid { color: #ffd60a; } .pbatt.chg { color: #64d2ff; } .pbatt.asleep { color: #888; }

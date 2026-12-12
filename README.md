@@ -6,6 +6,20 @@
 - ✉️ **Gmail + Yahoo**：未讀數、新信彈出通知，點「開啟」直接開網頁信箱。
 - 🌤️ **天氣**：目前溫度、天氣、今日高低溫、降雨機率（Open-Meteo，免金鑰）。
 - 💧 **喝水提醒** / 🧍 **久坐提醒**：時間到靈動島會彈出；離開電腦或鎖定螢幕時久坐計時自動歸零。
+- 🔋 **無線裝置電量**：Logitech PRO 2 LIGHTSPEED、Sony INZONE Buds（左右耳＋充電盒）、Sony DualSense。展開時顯示在最下方，電量低時跳出通知、膠囊上也會出現紅色電量。
+
+## 裝置電量
+
+| 裝置 | 連線方式 | 說明 |
+|---|---|---|
+| Logitech PRO 2 LIGHTSPEED | LIGHTSPEED 接收器 | 透過 HID++ 2.0 讀取，可與 G HUB 同時執行 |
+| Sony INZONE Buds（WF-G700N） | USB 發射器 | 顯示兩耳中較低的電量，滑鼠移上去看左耳、右耳、充電盒 |
+| Sony DualSense | USB 或藍牙 | 只有 10 段精度，顯示為「≈N%」 |
+
+- 顏色：綠（> 30%）、黃（> 低電量門檻）、紅、藍（充電中）
+- 滑鼠休眠時變暗、加上月亮，並保留最後讀值（接收器分不出關機和休眠）
+- INZONE 兩耳都放在充電盒裡時發射器不回應，會當作未連線
+- 設定 →「裝置電量」可調整：收合時顯示（只在電量低時／一律／不顯示）、低電量通知與門檻
 
 ## 安裝
 
@@ -64,6 +78,7 @@ lib/lyrics.js      LRCLIB 歌詞搜尋與 LRC 解析
 lib/mail.js        IMAP 信件檢查（imapflow）
 lib/weather.js     Open-Meteo 天氣與定位
 lib/reminders.js   喝水 / 久坐提醒
+lib/battery.js     無線裝置電量（node-hid）
 src/island.*       靈動島介面
 src/settings.*     設定視窗
 ```

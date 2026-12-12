@@ -9,13 +9,14 @@ const { watcher: mail, testAccount } = require('./lib/mail');
 const reminders = require('./lib/reminders');
 const updater = require('./lib/updater');
 const fullscreen = require('./lib/fullscreen');
+const battery = require('./lib/battery');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 app.setAppUserModelId('local.dynamic.island');
 
 const W = 600, H = 380;
 let island = null, settingsWin = null, tray = null, weatherTimer = null;
-const snapshot = { media: null, lyrics: null, weather: null, mail: [], reminders: null };
+const snapshot = { media: null, lyrics: null, weather: null, mail: [], reminders: null, battery: [] };
 let lyricsKey = '', thumb = null;
 
 const send = (ch, data) => { if (island && !island.isDestroyed()) island.webContents.send(ch, data); };
@@ -162,6 +163,8 @@ function startModules() {
 
   mail.start(s.mail, (acc) => store.decrypt(acc.password));
 
+  battery.start(s.battery);
+
   reminders.start(s.reminders, s.stats, (stats) => { const cur = store.get(); cur.stats = stats; store.save(cur); });
 
   weather.resetLocation();
@@ -188,6 +191,8 @@ mail.on('new', (n) => send('alert', { type: 'mail', ...n }));
 reminders.on('status', (st) => { snapshot.reminders = st; send('reminders', st); });
 reminders.on('alert', (a) => send('alert', a));
 reminders.on('dismiss', (t) => send('alert-dismiss', t));
+battery.on('update', (list) => { snapshot.battery = list; send('battery', list); });
+battery.on('alert', (a) => send('alert', a));
 
 // ---------- IPC ----------
 ipcMain.on('island:mouse', (_e, ignore) => { if (island) island.setIgnoreMouseEvents(!!ignore, { forward: true }); });
@@ -252,4 +257,4 @@ app.on('second-instance', openSettings);
 app.on('window-all-closed', (e) => e.preventDefault());
 fullscreen.on('change', (active) => { fsActive = active; applyVisibility(); });
 
-app.on('will-quit', () => { globalShortcut.unregisterAll(); media.stop(); mail.stop(); fullscreen.stop(); });
+app.on('will-quit', () => { globalShortcut.unregisterAll(); media.stop(); mail.stop(); fullscreen.stop(); battery.stop(); });

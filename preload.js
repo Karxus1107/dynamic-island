@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('island', {
   onWeather: on('weather'),
   onMail: on('mail'),
   onReminders: on('reminders'),
+  onBattery: on('battery'),
   onAlert: on('alert'),
   onAlertDismiss: on('alert-dismiss'),
   onConfig: on('config'),
