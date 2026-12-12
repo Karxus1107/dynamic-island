@@ -157,3 +157,5 @@ body.pos-bottom #island { margin-top: 0; margin-bottom: 4px; box-shadow: 0 -2px 
 .pbatt { display: flex; align-items: center; gap: 3px; font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .pbatt .ico { width: 13px; height: 13px; }
 .pbatt.low { color: #ff6961; } .pbatt.mid { color: #ffd60a; } .pbatt.chg { color: #64d2ff; } .pbatt.asleep { color: #888; }
+
+.batt .case, .pbatt .case { margin-left: 5px; font-weight: 500; opacity: .75; }

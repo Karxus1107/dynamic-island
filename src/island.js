@@ -244,6 +244,8 @@ function level(d) {
   return d.pct > 30 ? 'ok' : d.pct > lowPct() ? 'mid' : 'low';
 }
 const pctText = (d) => (d.pct == null ? '--' : `${d.approx ? '≈' : ''}${d.pct}%`);
+// 有充電盒的耳機：在耳機電量後面加上充電盒電量
+const caseText = (d) => (d.parts && d.parts.case != null ? `<span class="case" title="充電盒">盒 ${d.parts.case}%</span>` : '');
 const SHORT = { logitech: '滑鼠', inzone: '耳機', dualsense: '手把' };
 
 function renderBattery() {
@@ -257,7 +259,7 @@ function renderBattery() {
       <span class="gl">${GLYPH[d.kind] || ''}${d.asleep ? `<span class="moon">${MOON}</span>` : ''}</span>
       <span class="name">${esc(SHORT[d.id] || d.name)}</span>
       <span class="cell ${lv}"><i style="width:${fill}%"></i>${d.charging && !d.asleep ? `<span class="bolt">${BOLT}</span>` : ''}</span>
-      <span class="pct">${pctText(d)}</span></div>`;
+      <span class="pct">${pctText(d)}${caseText(d)}</span></div>`;
   }).join('');
   layout();
   renderPill();
@@ -267,7 +269,7 @@ function pillBattery() {
   const mode = (S.config && S.config.battery && S.config.battery.pill) || 'low';
   if (mode === 'never') return '';
   const list = battShown().filter((d) => mode === 'always' || level(d) === 'low');
-  return list.map((d) => `<span class="pbatt ${level(d)}" title="${esc(d.name)}"><span class="gl">${GLYPH[d.kind] || ''}</span>${pctText(d)}</span>`).join('');
+  return list.map((d) => `<span class="pbatt ${level(d)}" title="${esc(d.name)}"><span class="gl">${GLYPH[d.kind] || ''}</span>${pctText(d)}${caseText(d)}</span>`).join('');
 }
 
 // ---------- 小卡片 ----------
