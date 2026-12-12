@@ -60,7 +60,8 @@ function createIsland() {
   });
   placeIsland();
   island.setAlwaysOnTop(true, 'screen-saver');
-  island.setIgnoreMouseEvents(true, { forward: true });
+  ignoring = null; hovering = false;
+  setIgnore(true);
   island.loadFile(path.join(__dirname, 'src', 'island.html'));
   island.once('ready-to-show', () => applyVisibility());
   island.on('closed', () => { island = null; });
@@ -69,6 +70,35 @@ function createIsland() {
     setTimeout(() => { if (island && !island.isDestroyed()) island.destroy(); island = null; createIsland(); }, 1000);
   });
 }
+
+// ---------- 滑鼠：由主程式每 50ms 讀游標位置判斷是否在島上 ----------
+// 不依賴 setIgnoreMouseEvents 的 forward 轉送事件：視窗隱藏/重新顯示、全螢幕切換或介面重建後，
+// Windows 上轉送有時會停掉，靈動島就會一直「穿透」、按鈕按不到。
+let hoverRect = { w: 180, h: 38, bottom: false };
+let hovering = false, ignoring = null, hoverTick = 0;
+function setIgnore(ignore, force) {
+  if (!island || island.isDestroyed()) return;
+  if (!force && ignoring === ignore) return;
+  ignoring = ignore;
+  island.setIgnoreMouseEvents(ignore, { forward: true });
+}
+function pollHover() {
+  if (!island || island.isDestroyed() || !island.isVisible()) {
+    if (hovering) { hovering = false; send('hover', false); }
+    return;
+  }
+  const b = island.getBounds();
+  const p = screen.getCursorScreenPoint();
+  const x = b.x + (b.width - hoverRect.w) / 2;
+  const y = hoverRect.bottom ? b.y + b.height - 4 - hoverRect.h : b.y + 2;
+  const pad = 2;
+  const inside = p.x >= x - pad && p.x <= x + hoverRect.w + pad && p.y >= y - pad && p.y <= y + hoverRect.h + pad;
+  // 每秒重新套用一次，萬一 Windows 那邊的狀態跑掉也能自己恢復
+  const force = ++hoverTick % 20 === 0;
+  setIgnore(!inside, force);
+  if (inside !== hovering || force) { hovering = inside; send('hover', inside); }
+}
+setInterval(pollHover, 50);
 
 function openSettings() {
   if (settingsWin && !settingsWin.isDestroyed()) { settingsWin.show(); settingsWin.focus(); return; }
@@ -88,7 +118,7 @@ function applyVisibility() {
   if (!island) return;
   const suppressed = fsActive && store.get().ui.hideOnFullscreen !== false;
   const show = !userHidden && !suppressed;
-  if (show && !island.isVisible()) { placeIsland(); island.showInactive(); island.setAlwaysOnTop(true, 'screen-saver'); }
+  if (show && !island.isVisible()) { placeIsland(); island.showInactive(); island.setAlwaysOnTop(true, 'screen-saver'); setIgnore(true, true); }
   if (!show && island.isVisible()) island.hide();
   send('suppress', !show);
 }
@@ -223,7 +253,7 @@ battery.on('update', (list) => { snapshot.battery = list; send('battery', list);
 battery.on('alert', (a) => send('alert', a));
 
 // ---------- IPC ----------
-ipcMain.on('island:mouse', (_e, ignore) => { if (island) island.setIgnoreMouseEvents(!!ignore, { forward: true }); });
+ipcMain.on('island:rect', (_e, r) => { if (r && r.w > 0 && r.h > 0) hoverRect = { w: +r.w, h: +r.h, bottom: !!r.bottom }; });
 ipcMain.on('media:cmd', (_e, c, arg) => media.command(c, arg));
 ipcMain.on('mail:open', (_e, id) => { mail.clearNew(id); const url = mail.webUrl(id); if (url) shell.openExternal(url); });
 ipcMain.on('reminder:action', (_e, type, act) => reminders.action(type, act));

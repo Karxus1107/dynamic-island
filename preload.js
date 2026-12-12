@@ -4,7 +4,8 @@ const on = (ch) => (cb) => ipcRenderer.on(ch, (_e, d) => cb(d));
 
 contextBridge.exposeInMainWorld('island', {
   getState: () => ipcRenderer.invoke('state:get'),
-  setIgnoreMouse: (ignore) => ipcRenderer.send('island:mouse', ignore),
+  setRect: (r) => ipcRenderer.send('island:rect', r),
+  onHover: on('hover'),
   media: (c, arg) => ipcRenderer.send('media:cmd', c, arg),
   openMail: (id) => ipcRenderer.send('mail:open', id),
   reminder: (type, act) => ipcRenderer.send('reminder:action', type, act),

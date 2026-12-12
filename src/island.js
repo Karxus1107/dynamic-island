@@ -42,6 +42,7 @@ function layout() {
   el.style.width = w + 'px';
   el.style.height = h + 'px';
   S.target = { w, h }; // 動畫結束後的最終大小，用來判斷滑鼠是否在島上
+  sendRect();
   $('expanded').classList.toggle('no-media', !hasMedia());
   $('expanded').classList.toggle('live', !!isLive());
   $('expanded').classList.toggle('video', !!isVideo());
@@ -50,32 +51,23 @@ function layout() {
 function bump() { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
 
 // ---------- 滑鼠：游標在島上才接收點擊，其餘穿透到桌面 ----------
-// 用「島動畫結束後的最終範圍」判斷滑鼠在不在島上，而不是 DOM 的 mouseenter/mouseleave。
-// 否則在底部模式往上展開時，滑鼠移得比動畫快就會被判定離開、島縮回去，按鈕就按不到。
+// 主程式依「島動畫結束後的最終範圍」和游標位置判斷是否在島上，透過 onHover 通知這裡。
+// 不用 DOM 的 mouseenter/mousemove：視窗設成穿透時要靠系統轉送滑鼠事件，轉送停掉就會按不到按鈕。
 let leaveTimer = null;
-function targetRect() {
+function sendRect() {
   const t = S.target || { w: el.offsetWidth, h: el.offsetHeight };
-  const x = (window.innerWidth - t.w) / 2;
-  const bottom = document.body.classList.contains('pos-bottom');
-  const y = bottom ? window.innerHeight - 4 - t.h : 2;
-  return { x, y, w: t.w, h: t.h };
-}
-function inside(cx, cy) {
-  const r = targetRect(), pad = 2;
-  return cx >= r.x - pad && cx <= r.x + r.w + pad && cy >= r.y - pad && cy <= r.y + r.h + pad;
+  api.setRect({ w: t.w, h: t.h, bottom: document.body.classList.contains('pos-bottom') });
 }
 function enter() {
   clearTimeout(leaveTimer);
   if (S.hover) return;
   S.hover = true;
-  api.setIgnoreMouse(false);
   if (S.mode === 'compact') setMode('expanded');
   if (S.alert) clearTimeout(S.alertTimer);
 }
 function leave() {
   if (!S.hover) return;
   S.hover = false;
-  api.setIgnoreMouse(true);
   clearTimeout(leaveTimer);
   leaveTimer = setTimeout(() => {
     if (S.hover) return;
@@ -83,8 +75,7 @@ function leave() {
     if (S.alert) scheduleAlertClose(S.alert.type === 'mail' ? 3000 : 20000);
   }, 350);
 }
-document.addEventListener('mousemove', (e) => { if (inside(e.clientX, e.clientY)) enter(); else leave(); });
-document.documentElement.addEventListener('mouseleave', leave);
+api.onHover((v) => (v ? enter() : leave()));
 
 // ---------- 收合內容 ----------
 function currentLyricText() {
@@ -418,7 +409,7 @@ function scheduleAlertClose(ms) {
 }
 
 // ---------- 事件 ----------
-function applyPosition() { document.body.classList.toggle('pos-bottom', !!(S.config && S.config.ui.position === 'bottom')); }
+function applyPosition() { document.body.classList.toggle('pos-bottom', !!(S.config && S.config.ui.position === 'bottom')); sendRect(); }
 api.onConfig((c) => { S.config = c; applyPosition(); renderTiles(); renderBattery(); });
 api.onMedia((m) => {
   const prevKey = S.media && S.media.key;
