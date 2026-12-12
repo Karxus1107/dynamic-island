@@ -41,6 +41,7 @@ function layout() {
   }
   el.style.width = w + 'px';
   el.style.height = h + 'px';
+  S.target = { w, h }; // 動畫結束後的最終大小，用來判斷滑鼠是否在島上
   $('expanded').classList.toggle('no-media', !hasMedia());
   $('expanded').classList.toggle('live', !!isLive());
   $('expanded').classList.toggle('video', !!isVideo());
@@ -49,22 +50,41 @@ function layout() {
 function bump() { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
 
 // ---------- 滑鼠：游標在島上才接收點擊，其餘穿透到桌面 ----------
+// 用「島動畫結束後的最終範圍」判斷滑鼠在不在島上，而不是 DOM 的 mouseenter/mouseleave。
+// 否則在底部模式往上展開時，滑鼠移得比動畫快就會被判定離開、島縮回去，按鈕就按不到。
 let leaveTimer = null;
-el.addEventListener('mouseenter', () => {
+function targetRect() {
+  const t = S.target || { w: el.offsetWidth, h: el.offsetHeight };
+  const x = (window.innerWidth - t.w) / 2;
+  const bottom = document.body.classList.contains('pos-bottom');
+  const y = bottom ? window.innerHeight - 4 - t.h : 2;
+  return { x, y, w: t.w, h: t.h };
+}
+function inside(cx, cy) {
+  const r = targetRect(), pad = 2;
+  return cx >= r.x - pad && cx <= r.x + r.w + pad && cy >= r.y - pad && cy <= r.y + r.h + pad;
+}
+function enter() {
   clearTimeout(leaveTimer);
+  if (S.hover) return;
   S.hover = true;
   api.setIgnoreMouse(false);
   if (S.mode === 'compact') setMode('expanded');
   if (S.alert) clearTimeout(S.alertTimer);
-});
-el.addEventListener('mouseleave', () => {
+}
+function leave() {
+  if (!S.hover) return;
   S.hover = false;
   api.setIgnoreMouse(true);
+  clearTimeout(leaveTimer);
   leaveTimer = setTimeout(() => {
+    if (S.hover) return;
     if (S.mode === 'expanded') setMode('compact');
     if (S.alert) scheduleAlertClose(S.alert.type === 'mail' ? 3000 : 20000);
   }, 350);
-});
+}
+document.addEventListener('mousemove', (e) => { if (inside(e.clientX, e.clientY)) enter(); else leave(); });
+document.documentElement.addEventListener('mouseleave', leave);
 
 // ---------- 收合內容 ----------
 function currentLyricText() {
