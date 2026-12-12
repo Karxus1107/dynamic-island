@@ -11,13 +11,33 @@ const updater = require('./lib/updater');
 const fullscreen = require('./lib/fullscreen');
 const battery = require('./lib/battery');
 
-if (!app.requestSingleInstanceLock()) { app.quit(); }
+// 已經有一個在執行時，第二個要「立刻」結束，不能先建立視窗再關掉
+// （舊版只呼叫 app.quit()，程式還是會繼續跑、短暫出現靈動島後又消失）
+if (!app.requestSingleInstanceLock()) { app.exit(0); return; }
 app.setAppUserModelId('local.dynamic.island');
+
+// ---------- 診斷記錄：%APPDATA%\DynamicIsland\main.log ----------
+const fs = require('fs');
+function mlog(msg) {
+  try {
+    const f = path.join(app.getPath('userData'), 'main.log');
+    if (fs.existsSync(f) && fs.statSync(f).size > 512 * 1024) fs.unlinkSync(f);
+    fs.appendFileSync(f, `[${new Date().toISOString()}] ${msg}\n`);
+  } catch { /* ignore */ }
+}
+const isAutostart = process.argv.includes('--autostart');
+mlog(`start v${app.getVersion()} pid=${process.pid} autostart=${isAutostart}`);
+process.on('uncaughtException', (e) => mlog('uncaughtException: ' + (e && e.stack || e)));
+process.on('unhandledRejection', (e) => mlog('unhandledRejection: ' + (e && e.stack || e)));
+app.on('child-process-gone', (_e, d) => mlog(`child-process-gone type=${d.type} reason=${d.reason} code=${d.exitCode}`));
+app.on('render-process-gone', (_e, _wc, d) => mlog(`render-process-gone reason=${d.reason} code=${d.exitCode}`));
+app.on('before-quit', () => mlog('before-quit'));
 
 const W = 600, H = 380;
 let island = null, settingsWin = null, tray = null, weatherTimer = null;
 const snapshot = { media: null, lyrics: null, weather: null, mail: [], reminders: null, battery: [] };
 let lyricsKey = '', thumb = null;
+let batteryDelayDone = false;
 
 const send = (ch, data) => { if (island && !island.isDestroyed()) island.webContents.send(ch, data); };
 
@@ -44,6 +64,10 @@ function createIsland() {
   island.loadFile(path.join(__dirname, 'src', 'island.html'));
   island.once('ready-to-show', () => applyVisibility());
   island.on('closed', () => { island = null; });
+  // 介面程序意外結束時自動重建，不讓靈動島消失
+  island.webContents.on('render-process-gone', () => {
+    setTimeout(() => { if (island && !island.isDestroyed()) island.destroy(); island = null; createIsland(); }, 1000);
+  });
 }
 
 function openSettings() {
@@ -94,7 +118,7 @@ function buildTray() {
 
 function applyAutoStart() {
   if (process.platform === 'win32' || process.platform === 'darwin') {
-    app.setLoginItemSettings({ openAtLogin: !!store.get().ui.autoStart });
+    app.setLoginItemSettings({ openAtLogin: !!store.get().ui.autoStart, args: ['--autostart'] });
   }
 }
 
@@ -163,7 +187,11 @@ function startModules() {
 
   mail.start(s.mail, (acc) => store.decrypt(acc.password));
 
-  battery.start(s.battery);
+  // 開機自動啟動時，USB 裝置可能還沒準備好，電量偵測延後 20 秒再開始
+  if (isAutostart && !batteryDelayDone) {
+    batteryDelayDone = true;
+    setTimeout(() => { mlog('battery start (delayed)'); battery.start(store.get().battery); }, 20000);
+  } else battery.start(s.battery);
 
   reminders.start(s.reminders, s.stats, (stats) => { const cur = store.get(); cur.stats = stats; store.save(cur); });
 
@@ -255,6 +283,11 @@ app.whenReady().then(() => {
 
 app.on('second-instance', openSettings);
 app.on('window-all-closed', (e) => e.preventDefault());
-fullscreen.on('change', (active) => { fsActive = active; applyVisibility(); });
+fullscreen.on('change', (active, exe) => {
+  fsActive = active;
+  mlog(active ? `全螢幕程式：${exe || '?'}，隱藏靈動島` : '全螢幕結束，顯示靈動島');
+  if (tray) tray.setToolTip(active ? `靈動島（${exe || '全螢幕程式'} 執行中，暫時隱藏）` : '靈動島');
+  applyVisibility();
+});
 
 app.on('will-quit', () => { globalShortcut.unregisterAll(); media.stop(); mail.stop(); fullscreen.stop(); battery.stop(); });
