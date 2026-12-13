@@ -96,7 +96,34 @@ function pollHover() {
   // 每秒重新套用一次，萬一 Windows 那邊的狀態跑掉也能自己恢復
   const force = ++hoverTick % 20 === 0;
   setIgnore(!inside, force);
+  if (inside && !hovering) { hoverSince = Date.now(); coverLogged = false; raise(); }
   if (inside !== hovering || force) { hovering = inside; send('hover', inside); }
+  if (inside) checkCovered();
+}
+
+// 把靈動島拉回最上層。離開全螢幕遊戲/影片後，有時別的視窗（透明的覆蓋層等）會停在靈動島上面：
+// 畫面看得到靈動島，點擊卻被那個視窗吃掉。
+let lastRaise = 0;
+function raise() {
+  if (!island || island.isDestroyed()) return;
+  lastRaise = Date.now();
+  island.setAlwaysOnTop(true, 'screen-saver');
+  island.moveTop();
+}
+
+// 游標在島上時，檢查游標底下最上層的視窗是不是靈動島自己；不是的話記錄是誰擋住，並重新拉到最上層
+let hoverSince = 0, coverLogged = false;
+function checkCovered() {
+  const u = fullscreen.under;
+  if (!u || Date.now() - hoverSince < 400) return; // 等 PowerShell 回報新的位置
+  const covered = u.under && u.under !== process.pid;
+  const captured = u.capture && u.capture !== process.pid;
+  if (!covered && !captured) return;
+  if (!coverLogged) {
+    coverLogged = true;
+    mlog(`點擊被擋住：游標下是 ${u.underName || '?'}（${u.underClass}）` + (captured ? `，滑鼠被 ${u.captureName || '?'} 抓住` : ''));
+  }
+  if (Date.now() - lastRaise > 1000) raise();
 }
 setInterval(pollHover, 50);
 
@@ -118,7 +145,7 @@ function applyVisibility() {
   if (!island) return;
   const suppressed = fsActive && store.get().ui.hideOnFullscreen !== false;
   const show = !userHidden && !suppressed;
-  if (show && !island.isVisible()) { placeIsland(); island.showInactive(); island.setAlwaysOnTop(true, 'screen-saver'); setIgnore(true, true); }
+  if (show && !island.isVisible()) { placeIsland(); island.showInactive(); raise(); setIgnore(true, true); }
   if (!show && island.isVisible()) island.hide();
   send('suppress', !show);
 }
@@ -209,7 +236,7 @@ async function refreshWeather() {
 // ---------- 啟動各模組 ----------
 function startModules() {
   const s = store.get();
-  if (s.ui.hideOnFullscreen !== false) fullscreen.start(); else fullscreen.stop();
+  fullscreen.start(); // 一律執行：除了全螢幕偵測，也回報游標底下的視窗（給點擊檢查用）；要不要隱藏看 applyVisibility
   applyVisibility();
   media.stop();
   if (s.music.enabled) media.start(s.music.sourceFilter);

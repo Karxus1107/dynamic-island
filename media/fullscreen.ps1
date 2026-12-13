@@ -48,12 +48,61 @@ public static class FS {
 }
 "@
 
+# 獨立的型別：就算這段編譯失敗，上面的全螢幕偵測也照常運作
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class FSU {
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder sb, int n);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+  [StructLayout(LayoutKind.Sequential)] public struct GUITHREADINFO { public int cbSize; public uint flags; public IntPtr hwndActive, hwndFocus, hwndCapture, hwndMenuOwner, hwndMoveSize, hwndCaret; public RECT rcCaret; }
+  [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
+  [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint tid, ref GUITHREADINFO info);
+  // 游標底下最上層的視窗，以及目前抓住滑鼠（capture）的視窗：用來找出是誰擋住了靈動島的點擊
+  public static string Under() {
+    POINT p; if (!GetCursorPos(out p)) return "";
+    IntPtr h = GetAncestor(WindowFromPoint(p), 2);
+    var sb = new StringBuilder(256); GetClassName(h, sb, 256);
+    uint pid; GetWindowThreadProcessId(h, out pid);
+    var gi = new GUITHREADINFO(); gi.cbSize = Marshal.SizeOf(typeof(GUITHREADINFO));
+    uint cpid = 0;
+    if (GetGUIThreadInfo(0, ref gi) && gi.hwndCapture != IntPtr.Zero) GetWindowThreadProcessId(gi.hwndCapture, out cpid);
+    return pid + "|" + sb.ToString() + "|" + cpid;
+  }
+}
+"@
+
 # 主程式結束（stdin 關閉）時跟著結束
 $stdinStream = [Console]::OpenStandardInput()
 $inBuf = New-Object byte[] 64
 $readTask = $stdinStream.ReadAsync($inBuf, 0, 64)
 $last = $null
+$lastUnder = $null
+$names = @{}
+function NameOf($id) {
+    if (-not $id -or $id -eq '0') { return '' }
+    if (-not $names.ContainsKey($id)) { $names[$id] = (Get-Process -Id ([int]$id)).ProcessName }
+    return $names[$id]
+}
+$tick = 0
 while ($true) {
+    # 每 250ms 回報游標底下的視窗（有變化才輸出）
+    $u = [FSU]::Under()
+    if ($u -ne $lastUnder) {
+        $lastUnder = $u
+        $parts = $u.Split('|')
+        if ($parts.Length -eq 3) {
+            [Console]::Out.WriteLine((@{ under = [int]$parts[0]; underName = (NameOf $parts[0]); underClass = $parts[1]; capture = [int]$parts[2]; captureName = (NameOf $parts[2]) } | ConvertTo-Json -Compress))
+        }
+    }
+    $tick++
+    if ($tick % 4 -ne 0) { Start-Sleep -Milliseconds 250; continue }
+
     if ($readTask.IsCompleted) {
         if ($readTask.IsFaulted -or $readTask.Result -le 0) { exit 0 }
         $readTask = $stdinStream.ReadAsync($inBuf, 0, 64)
@@ -72,5 +121,5 @@ while ($true) {
         if ($fs -eq 1 -and $pidNow) { $exe = (Get-Process -Id $pidNow).ProcessName }
         [Console]::Out.WriteLine((@{ fullscreen = ($fs -eq 1); exe = "$exe" } | ConvertTo-Json -Compress))
     }
-    Start-Sleep -Milliseconds 1000
+    Start-Sleep -Milliseconds 250
 }
