@@ -4,115 +4,201 @@
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
   <title>靈動島設定</title>
-  <style>
-    * { box-sizing: border-box; }
-    body { margin: 0; background: #111; color: #eee; font: 14px "Segoe UI", "Microsoft JhengHei UI", sans-serif; }
-    main { padding: 20px 24px 90px; max-width: 600px; margin: auto; }
-    h1 { font-size: 22px; margin: 0 0 16px; }
-    fieldset { border: 1px solid #2a2a2a; border-radius: 14px; padding: 14px 16px 16px; margin: 0 0 16px; background: #181818; }
-    legend { padding: 0 6px; font-weight: 700; font-size: 15px; }
-    label { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
-    label > span:first-child { width: 150px; color: #bbb; flex: none; }
-    input[type=text], input[type=email], input[type=password], input[type=number], input[type=time], select {
-      background: #0d0d0d; color: #fff; border: 1px solid #333; border-radius: 8px; padding: 7px 9px; font: inherit; flex: 1; min-width: 0;
-    }
-    input[type=number] { max-width: 110px; }
-    input:focus, select:focus { outline: none; border-color: #0a84ff; }
-    .hint { color: #888; font-size: 12.5px; line-height: 1.6; margin: 6px 0 0; }
-    .hint a { color: #64d2ff; cursor: pointer; text-decoration: underline; }
-    button { font: inherit; border: 0; border-radius: 9px; padding: 7px 14px; cursor: pointer; background: #2c2c2e; color: #fff; }
-    button:hover { filter: brightness(1.2); }
-    button.primary { background: #0a84ff; }
-    button.danger { background: #3a1a1a; color: #ff6b6b; }
-    .account { border: 1px solid #2a2a2a; border-radius: 12px; padding: 10px 12px; margin: 10px 0; background: #141414; }
-    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    .status { font-size: 12.5px; }
-    .ok { color: #30d158; } .err { color: #ff6b6b; }
-    footer { position: fixed; bottom: 0; left: 0; right: 0; padding: 12px 24px; background: #111d; backdrop-filter: blur(8px); border-top: 1px solid #222; display: flex; gap: 10px; justify-content: flex-end; align-items: center; }
-    .custom-only { display: none; }
-    .account.custom .custom-only { display: flex; }
-  </style>
+  <link rel="stylesheet" href="settings.css">
 </head>
 <body>
-<main>
-  <h1>🏝️ 靈動島設定</h1>
-
-  <fieldset>
-    <legend>🎵 音樂與歌詞</legend>
-    <label><input type="checkbox" id="musicEnabled"> 顯示正在播放的音樂（YouTube Music）</label>
-    <label><input type="checkbox" id="lyricsInPill"> 收合時顯示目前這句歌詞</label>
-    <label><span>歌詞時間微調（毫秒）</span><input type="number" id="lyricsOffset" step="100"></label>
-    <label><span>只追蹤來源（選填）</span><input type="text" id="sourceFilter" placeholder="例如 chrome 或 msedge，留空 = 自動"></label>
-    <p class="hint">在 Chrome / Edge 開 <b>music.youtube.com</b> 播放（或安裝成 App）就會自動抓到。歌詞來自 LRCLIB；如果歌詞比歌聲早，請把微調設成負數。</p>
-  </fieldset>
-
-  <fieldset>
-    <legend>✉️ 信箱</legend>
-    <label><input type="checkbox" id="mailEnabled"> 檢查新郵件</label>
-    <label><span>每幾分鐘檢查一次</span><input type="number" id="mailInterval" min="1" max="60"></label>
-    <div id="accounts"></div>
-    <div class="row">
-      <button id="addGmail">＋ 新增 Gmail</button>
-      <button id="addYahoo">＋ 新增 Yahoo</button>
-      <button id="addCustom">＋ 其他 IMAP</button>
+<div class="app">
+  <!-- 左側分類 -->
+  <aside class="side">
+    <div class="brand">
+      <div class="logo"><span></span></div>
+      <div>
+        <div class="brand-name">靈動島</div>
+        <div class="brand-sub">設定</div>
+      </div>
     </div>
-    <p class="hint">
-      這裡要填的是<b>應用程式密碼</b>（16 碼），不是你平常登入的密碼。密碼會用 Windows 加密存在這台電腦上，只用來唯讀檢查收件匣。<br>
-      Gmail：需先開啟兩步驟驗證，再到 <a data-href="https://myaccount.google.com/apppasswords">Google 應用程式密碼</a> 建立。<br>
-      Yahoo：到 <a data-href="https://login.yahoo.com/account/security">Yahoo 帳戶安全性</a> →「產生應用程式密碼」。
-    </p>
-  </fieldset>
+    <nav id="nav">
+      <button data-tab="music" class="active"><i class="ic music"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></i>音樂與歌詞</button>
+      <button data-tab="mail"><i class="ic mail"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></i>信箱</button>
+      <button data-tab="weather"><i class="ic weather"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></i>天氣</button>
+      <button data-tab="remind"><i class="ic remind"><svg viewBox="0 0 24 24"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg></i>喝水與久坐</button>
+      <button data-tab="battery"><i class="ic battery"><svg viewBox="0 0 24 24"><rect x="2" y="7" width="17" height="10" rx="2"/><path d="M22 11v2M6 10v4M10 10v4"/></svg></i>裝置電量</button>
+      <button data-tab="look"><i class="ic look"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></i>外觀與啟動</button>
+    </nav>
+    <div class="side-foot">快捷鍵 <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>I</kbd><br>隱藏 / 顯示靈動島</div>
+  </aside>
 
-  <fieldset>
-    <legend>🌤️ 天氣</legend>
-    <label><input type="checkbox" id="weatherEnabled"> 顯示當地天氣</label>
-    <label><span>位置</span>
-      <select id="weatherMode"><option value="auto">依網路位置自動判斷</option><option value="city">指定城市</option></select>
-    </label>
-    <label id="cityRow"><span>城市</span><input type="text" id="city" placeholder="例如 Taipei、台中、Kaohsiung"><button id="testCity">查詢</button></label>
-    <div class="status" id="cityStatus"></div>
-  </fieldset>
+  <!-- 右側內容 -->
+  <main class="content">
+    <section data-panel="music" class="active">
+      <header><h1>音樂與歌詞</h1><p>在 Chrome / Edge 開 YouTube Music 播放，就會自動顯示在靈動島上。</p></header>
+      <div class="card">
+        <div class="item">
+          <div class="txt"><div class="t">顯示正在播放的音樂</div><div class="d">也支援 Twitch、Netflix 等會出現在 Windows 媒體控制的來源</div></div>
+          <label class="switch"><input type="checkbox" id="musicEnabled"><span></span></label>
+        </div>
+        <div class="item">
+          <div class="txt"><div class="t">收合時顯示歌詞</div><div class="d">膠囊裡顯示目前唱到的這一句</div></div>
+          <label class="switch"><input type="checkbox" id="lyricsInPill"><span></span></label>
+        </div>
+      </div>
+      <div class="card">
+        <div class="item">
+          <div class="txt"><div class="t">歌詞時間微調</div><div class="d">歌詞比歌聲快就設負數，慢就設正數</div></div>
+          <div class="field"><input type="number" id="lyricsOffset" step="100"><span class="unit">毫秒</span></div>
+        </div>
+        <div class="item">
+          <div class="txt"><div class="t">只追蹤特定來源</div><div class="d">同時有多個東西在播時使用，留空 = 自動</div></div>
+          <div class="field wide"><input type="text" id="sourceFilter" placeholder="例如 chrome、msedge"></div>
+        </div>
+      </div>
+      <p class="note">歌詞來自 LRCLIB；封面找不到時會改用 iTunes 搜尋。</p>
+    </section>
 
-  <fieldset>
-    <legend>💧 喝水與久坐提醒</legend>
-    <label><span>提醒時段</span><input type="time" id="activeStart"> 到 <input type="time" id="activeEnd"></label>
-    <label><input type="checkbox" id="sound"> 提醒時播放提示音</label>
-    <label><input type="checkbox" id="waterEnabled"> 喝水提醒</label>
-    <label><span>每幾分鐘提醒</span><input type="number" id="waterInterval" min="10" max="240"></label>
-    <label><span>每日目標（杯）</span><input type="number" id="waterGoal" min="1" max="30"></label>
-    <label><input type="checkbox" id="sitEnabled"> 久坐提醒</label>
-    <label><span>連續坐幾分鐘提醒</span><input type="number" id="sitInterval" min="10" max="240"></label>
-    <label><span>離開電腦幾分鐘算起身</span><input type="number" id="sitIdle" min="1" max="30"></label>
-    <p class="hint">電腦閒置超過設定時間或鎖定螢幕，久坐計時就會自動歸零。</p>
-  </fieldset>
+    <section data-panel="mail">
+      <header><h1>信箱</h1><p>定時檢查收件匣，有新信會從靈動島跳出通知。</p></header>
+      <div class="card">
+        <div class="item">
+          <div class="txt"><div class="t">檢查新郵件</div></div>
+          <label class="switch"><input type="checkbox" id="mailEnabled"><span></span></label>
+        </div>
+        <div class="item">
+          <div class="txt"><div class="t">檢查頻率</div></div>
+          <div class="field"><span class="unit">每</span><input type="number" id="mailInterval" min="1" max="60"><span class="unit">分鐘</span></div>
+        </div>
+      </div>
+      <div class="sub-h">帳號</div>
+      <div id="accounts"></div>
+      <div class="add-row">
+        <button class="add" id="addGmail"><span class="prov gmail">G</span>新增 Gmail</button>
+        <button class="add" id="addYahoo"><span class="prov yahoo">Y</span>新增 Yahoo</button>
+        <button class="add" id="addCustom"><span class="prov custom">@</span>其他 IMAP</button>
+      </div>
+      <div class="callout">
+        <div class="callout-t">需要「應用程式密碼」</div>
+        這裡要填 16 碼的應用程式密碼，不是平常登入的密碼。密碼會用 Windows 加密存在這台電腦，只用來唯讀檢查收件匣。<br>
+        Gmail：先開啟兩步驟驗證，再到 <a data-href="https://myaccount.google.com/apppasswords">Google 應用程式密碼</a> 建立。<br>
+        Yahoo：到 <a data-href="https://login.yahoo.com/myaccount/security/app-password">Yahoo 應用程式密碼</a> 產生（部分帳號需先開啟兩步驟驗證）。
+      </div>
+    </section>
 
-  <fieldset>
-    <legend>🔋 裝置電量</legend>
-    <label><input type="checkbox" id="battEnabled"> 顯示無線裝置電量（展開時在最下方）</label>
-    <label><span>收合時顯示</span>
-      <select id="battPill"><option value="low">只在電量低時顯示</option><option value="always">一律顯示</option><option value="never">不顯示</option></select>
-    </label>
-    <label><input type="checkbox" id="battAlert"> 電量低時跳出通知</label>
-    <label><span>低電量門檻（%）</span><input type="number" id="battLow" min="5" max="50"></label>
-    <p class="hint">支援 Logitech PRO 2 LIGHTSPEED（接收器，可與 G HUB 同時執行）、Sony INZONE Buds（USB 發射器，顯示左右耳與充電盒）、Sony DualSense（USB 或藍牙，只有 10 段精度）。
-    顏色：綠 &gt; 30%、黃 &gt; 門檻、紅、藍 = 充電中；滑鼠休眠時會變暗並保留最後讀值。滑鼠移到電量上可看詳細資訊。</p>
-  </fieldset>
+    <section data-panel="weather">
+      <header><h1>天氣</h1><p>資料來自 Open-Meteo，每 15 分鐘更新一次。</p></header>
+      <div class="card">
+        <div class="item">
+          <div class="txt"><div class="t">顯示當地天氣</div></div>
+          <label class="switch"><input type="checkbox" id="weatherEnabled"><span></span></label>
+        </div>
+        <div class="item">
+          <div class="txt"><div class="t">位置</div><div class="d">自動判斷是依網路位置，可能有幾公里誤差</div></div>
+          <div class="field wide"><select id="weatherMode"><option value="auto">自動判斷</option><option value="city">指定城市</option></select></div>
+        </div>
+        <div class="item" id="cityRow">
+          <div class="txt"><div class="t">城市</div><div class="d status" id="cityStatus">輸入後按「查詢」確認</div></div>
+          <div class="field wide"><input type="text" id="city" placeholder="例如 桃園、Taipei"><button class="ghost" id="testCity">查詢</button></div>
+        </div>
+      </div>
+    </section>
 
-  <fieldset>
-    <legend>🖥️ 外觀與啟動</legend>
-    <label><span>顯示位置</span>
-      <select id="position"><option value="top">螢幕頂端置中</option><option value="bottom">螢幕底部置中（工作列上方）</option></select>
-    </label>
-    <label><span>距離邊緣（px）</span><input type="number" id="topOffset" min="0" max="200"></label>
-    <label><input type="checkbox" id="hideOnFullscreen"> 全螢幕遊戲或程式執行時自動隱藏（提醒會等你離開後再跳出）</label>
-    <label><input type="checkbox" id="autoStart"> 開機時自動啟動</label>
-    <p class="hint">快捷鍵 <b>Ctrl + Alt + I</b> 可以隱藏/顯示靈動島；系統匣圖示右鍵有更多選項。</p>
-  </fieldset>
-</main>
-<footer>
-  <span class="status" id="saveStatus"></span>
-  <button class="primary" id="save">儲存</button>
-</footer>
+    <section data-panel="remind">
+      <header><h1>喝水與久坐</h1><p>只在提醒時段內提醒；離開電腦或鎖定螢幕時，久坐計時會自動歸零。</p></header>
+      <div class="card">
+        <div class="item">
+          <div class="txt"><div class="t">提醒時段</div></div>
+          <div class="field"><input type="time" id="activeStart"><span class="unit">到</span><input type="time" id="activeEnd"></div>
+        </div>
+        <div class="item">
+          <div class="txt"><div class="t">提示音</div><div class="d">提醒跳出時播放輕柔的提示音</div></div>
+          <label class="switch"><input type="checkbox" id="sound"><span></span></label>
+        </div>
+      </div>
+      <div class="sub-h">喝水</div>
+      <div class="card">
+        <div class="item">
+          <div class="txt"><div class="t">喝水提醒</div></div>
+          <label class="switch"><input type="checkbox" id="waterEnabled"><span></span></label>
+        </div>
+        <div class="item">
+          <div class="txt"><div class="t">提醒間隔</div></div>
+          <div class="field"><span class="unit">每</span><input type="number" id="waterInterval" min="10" max="240"><span class="unit">分鐘</span></div>
+        </div>
+        <div class="item">
+          <div class="txt"><div class="t">每日目標</div></div>
+          <div class="field"><input type="number" id="waterGoal" min="1" max="30"><span class="unit">杯</span></div>
+        </div>
+      </div>
+      <div class="sub-h">久坐</div>
+      <div class="card">
+        <div class="item">
+          <div class="txt"><div class="t">久坐提醒</div></div>
+          <label class="switch"><input type="checkbox" id="sitEnabled"><span></span></label>
+        </div>
+        <div class="item">
+          <div class="txt"><div class="t">連續坐多久提醒</div></div>
+          <div class="field"><input type="number" id="sitInterval" min="10" max="240"><span class="unit">分鐘</span></div>
+        </div>
+        <div class="item">
+          <div class="txt"><div class="t">離開多久算起身</div><div class="d">電腦閒置超過這個時間，久坐計時歸零</div></div>
+          <div class="field"><input type="number" id="sitIdle" min="1" max="30"><span class="unit">分鐘</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section data-panel="battery">
+      <header><h1>裝置電量</h1><p>支援 Logitech PRO 2 LIGHTSPEED、Sony INZONE Buds（含充電盒）、Sony DualSense。</p></header>
+      <div class="card">
+        <div class="item">
+          <div class="txt"><div class="t">顯示無線裝置電量</div><div class="d">展開時顯示在最下方</div></div>
+          <label class="switch"><input type="checkbox" id="battEnabled"><span></span></label>
+        </div>
+        <div class="item">
+          <div class="txt"><div class="t">收合時顯示</div></div>
+          <div class="field wide"><select id="battPill"><option value="low">只在電量低時</option><option value="always">一律顯示</option><option value="never">不顯示</option></select></div>
+        </div>
+        <div class="item">
+          <div class="txt"><div class="t">低電量通知</div></div>
+          <label class="switch"><input type="checkbox" id="battAlert"><span></span></label>
+        </div>
+        <div class="item">
+          <div class="txt"><div class="t">低電量門檻</div></div>
+          <div class="field"><input type="number" id="battLow" min="5" max="50"><span class="unit">%</span></div>
+        </div>
+      </div>
+      <div class="legend">
+        <span><i class="dot g"></i>30% 以上</span><span><i class="dot y"></i>高於門檻</span><span><i class="dot r"></i>低電量</span><span><i class="dot b"></i>充電中</span>
+      </div>
+    </section>
+
+    <section data-panel="look">
+      <header><h1>外觀與啟動</h1><p>系統匣圖示按右鍵還有更多選項。</p></header>
+      <div class="card">
+        <div class="item">
+          <div class="txt"><div class="t">顯示位置</div></div>
+          <div class="field wide"><select id="position"><option value="top">螢幕頂端置中</option><option value="bottom">底部置中（工作列上方）</option></select></div>
+        </div>
+        <div class="item">
+          <div class="txt"><div class="t">與螢幕邊緣距離</div></div>
+          <div class="field"><input type="number" id="topOffset" min="0" max="200"><span class="unit">px</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="item">
+          <div class="txt"><div class="t">全螢幕時自動隱藏</div><div class="d">玩遊戲、看全螢幕影片時隱藏，提醒等你離開後再跳出</div></div>
+          <label class="switch"><input type="checkbox" id="hideOnFullscreen"><span></span></label>
+        </div>
+        <div class="item">
+          <div class="txt"><div class="t">開機時自動啟動</div></div>
+          <label class="switch"><input type="checkbox" id="autoStart"><span></span></label>
+        </div>
+      </div>
+    </section>
+
+    <footer class="bar" id="bar">
+      <span class="status" id="saveStatus"></span>
+      <button class="primary" id="save">儲存變更</button>
+    </footer>
+  </main>
+</div>
 <script src="settings.js"></script>
 </body>
 </html>

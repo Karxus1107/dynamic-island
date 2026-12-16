@@ -169,7 +169,7 @@ function recreateIsland(reason) {
 function openSettings() {
   if (settingsWin && !settingsWin.isDestroyed()) { settingsWin.show(); settingsWin.focus(); return; }
   settingsWin = new BrowserWindow({
-    width: 620, height: 820, title: '靈動島設定', autoHideMenuBar: true, backgroundColor: '#111',
+    width: 900, height: 660, minWidth: 760, minHeight: 520, title: '靈動島設定', autoHideMenuBar: true, backgroundColor: '#0e0e10',
     icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false }
   });

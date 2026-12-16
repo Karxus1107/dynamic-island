@@ -8,6 +8,20 @@ const PROVIDER_NAME = { gmail: 'Gmail', yahoo: 'Yahoo', custom: '其他 IMAP' };
 
 document.querySelectorAll('a[data-href]').forEach((a) => { a.onclick = () => api.open(a.dataset.href); });
 
+// 左側分類切換
+document.querySelectorAll('#nav button').forEach((b) => {
+  b.onclick = () => {
+    document.querySelectorAll('#nav button').forEach((x) => x.classList.toggle('active', x === b));
+    document.querySelectorAll('section[data-panel]').forEach((p) => p.classList.toggle('active', p.dataset.panel === b.dataset.tab));
+    document.querySelector('.content').scrollTop = 0;
+  };
+});
+
+// 有改動但還沒儲存時，在底部提示
+function markDirty() { $('bar').classList.add('dirty'); }
+document.addEventListener('input', (e) => { if (e.target.closest('section')) markDirty(); });
+document.addEventListener('change', (e) => { if (e.target.closest('section')) markDirty(); });
+
 function renderAccounts() {
   const box = $('accounts');
   box.innerHTML = '';
@@ -15,17 +29,17 @@ function renderAccounts() {
     const div = document.createElement('div');
     div.className = 'account' + (a.provider === 'custom' ? ' custom' : '');
     div.innerHTML = `
-      <div class="row" style="justify-content:space-between"><b>${PROVIDER_NAME[a.provider]}</b><button class="danger" data-act="del">移除</button></div>
-      <label><span>電子郵件</span><input type="email" data-k="email" placeholder="you@${a.provider === 'yahoo' ? 'yahoo.com' : 'gmail.com'}"></label>
-      <label><span>應用程式密碼</span><input type="password" data-k="newPassword" autocomplete="off" placeholder="${a.hasPassword ? '已儲存（留空 = 不變更）' : '16 碼應用程式密碼'}"></label>
-      <label class="custom-only"><span>IMAP 主機</span><input type="text" data-k="host" placeholder="imap.example.com"></label>
-      <label class="custom-only"><span>連接埠 (SSL)</span><input type="number" data-k="port" placeholder="993"></label>
-      <div class="row"><button data-act="test">測試連線</button><span class="status"></span></div>`;
+      <div class="acc-head"><span class="prov ${a.provider}">${a.provider === 'gmail' ? 'G' : a.provider === 'yahoo' ? 'Y' : '@'}</span><b>${PROVIDER_NAME[a.provider]}</b><button class="del" data-act="del">移除</button></div>
+      <div class="item"><div class="t">電子郵件</div><input type="email" data-k="email" placeholder="you@${a.provider === 'yahoo' ? 'yahoo.com' : 'gmail.com'}"></div>
+      <div class="item"><div class="t">應用程式密碼</div><input type="password" data-k="newPassword" autocomplete="off" placeholder="${a.hasPassword ? '已儲存（留空 = 不變更）' : '16 碼應用程式密碼'}"></div>
+      <div class="item custom-only"><div class="t">IMAP 主機</div><input type="text" data-k="host" placeholder="imap.example.com"></div>
+      <div class="item custom-only"><div class="t">連接埠 (SSL)</div><input type="number" data-k="port" placeholder="993"></div>
+      <div class="acc-foot"><button data-act="test">測試連線</button><span class="status"></span></div>`;
     div.querySelectorAll('input[data-k]').forEach((inp) => {
       inp.value = a[inp.dataset.k] || '';
-      inp.oninput = () => { a[inp.dataset.k] = inp.value; };
+      inp.oninput = () => { a[inp.dataset.k] = inp.value; markDirty(); };
     });
-    div.querySelector('[data-act=del]').onclick = () => { accounts.splice(idx, 1); renderAccounts(); };
+    div.querySelector('[data-act=del]').onclick = () => { accounts.splice(idx, 1); renderAccounts(); markDirty(); };
     const st = div.querySelector('.status');
     div.querySelector('[data-act=test]').onclick = async () => {
       st.className = 'status'; st.textContent = '連線中…';
@@ -40,6 +54,7 @@ function renderAccounts() {
 function add(provider) {
   accounts.push({ id: crypto.randomUUID(), provider, email: '', newPassword: '', host: '', port: '' });
   renderAccounts();
+  markDirty();
 }
 $('addGmail').onclick = () => add('gmail');
 $('addYahoo').onclick = () => add('yahoo');
@@ -49,7 +64,7 @@ $('weatherMode').onchange = () => { $('cityRow').style.display = $('weatherMode'
 $('testCity').onclick = async () => {
   $('cityStatus').textContent = '查詢中…';
   const r = await api.testCity($('city').value.trim());
-  $('cityStatus').className = 'status ' + (r.ok ? 'ok' : 'err');
+  $('cityStatus').className = 'd status ' + (r.ok ? 'ok' : 'err');
   $('cityStatus').textContent = r.ok ? `✓ 找到：${r.label}（${r.lat.toFixed(2)}, ${r.lon.toFixed(2)}）` : '✗ ' + r.error;
   tested = r.ok ? { city: $('city').value.trim(), label: r.label } : null;
 };
@@ -98,6 +113,7 @@ $('save').onclick = async () => {
   $('saveStatus').textContent = '儲存中…';
   cfg = await api.save(next);
   fill();
+  $('bar').classList.remove('dirty');
   $('saveStatus').className = 'status ok';
   $('saveStatus').textContent = '✓ 已儲存並套用';
   setTimeout(() => { $('saveStatus').textContent = ''; }, 3000);

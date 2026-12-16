@@ -1,0 +1,135 @@
+:root {
+  --bg: #0e0e10; --side: #141416; --card: #1b1b1e; --card-2: #222226; --line: #2a2a2f;
+  --text: #f2f2f4; --muted: #9a9aa3; --dim: #6c6c75; --accent: #0a84ff; --ok: #30d158; --err: #ff6961;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text); overflow: hidden;
+  font: 14px "Segoe UI Variable Text", "Segoe UI", "Microsoft JhengHei UI", sans-serif;
+  -webkit-font-smoothing: antialiased; user-select: none;
+}
+input, select, button { font: inherit; color: inherit; }
+a { color: #64d2ff; cursor: pointer; text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+.app { display: flex; height: 100%; }
+
+/* ---------- 左側 ---------- */
+.side { width: 220px; flex: none; background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 22px 14px 16px; }
+.brand { display: flex; align-items: center; gap: 12px; padding: 0 8px 22px; }
+.logo { width: 40px; height: 40px; border-radius: 12px; background: #000; display: grid; place-items: center; box-shadow: inset 0 0 0 1px #333; }
+.logo span { width: 26px; height: 10px; border-radius: 5px; background: linear-gradient(90deg, #30d158, #64d2ff); }
+.brand-name { font-size: 16px; font-weight: 700; }
+.brand-sub { font-size: 12px; color: var(--muted); }
+nav { display: flex; flex-direction: column; gap: 2px; }
+nav button {
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 0; border-radius: 10px;
+  background: none; color: #c9c9d0; text-align: left; cursor: pointer; transition: background .15s, color .15s;
+}
+nav button:hover { background: #1e1e22; color: #fff; }
+nav button.active { background: #26262b; color: #fff; font-weight: 600; }
+nav button.active .ic { box-shadow: 0 0 0 1px rgba(255,255,255,.12); }
+.ic svg { width: 15px; height: 15px; fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.ic { width: 26px; height: 26px; border-radius: 8px; flex: none; display: grid; place-items: center; font-style: normal; font-size: 14px; }
+.ic.music { background: linear-gradient(135deg, #ff375f, #ff9f0a); } 
+.ic.mail { background: linear-gradient(135deg, #0a84ff, #64d2ff); } 
+.ic.weather { background: linear-gradient(135deg, #ffd60a, #ff9f0a); } 
+.ic.remind { background: linear-gradient(135deg, #30d158, #64d2ff); } 
+.ic.battery { background: linear-gradient(135deg, #34c759, #a3e635); } 
+.ic.look { background: linear-gradient(135deg, #bf5af2, #5e5ce6); } 
+.side-foot { margin-top: auto; padding: 12px 8px 0; font-size: 12px; color: var(--dim); line-height: 1.9; border-top: 1px solid var(--line); }
+kbd { font: 11px "Segoe UI", sans-serif; background: #24242a; border: 1px solid #34343a; border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; color: #ccc; }
+
+/* ---------- 右側 ---------- */
+.content { flex: 1; min-width: 0; position: relative; overflow-y: auto; padding: 30px 36px 96px; }
+.content::-webkit-scrollbar { width: 10px; }
+.content::-webkit-scrollbar-thumb { background: #2c2c31; border-radius: 5px; border: 3px solid var(--bg); }
+section { display: none; max-width: 640px; animation: fade .25s ease; }
+section.active { display: block; }
+@keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+header h1 { font-size: 24px; font-weight: 700; margin: 0 0 6px; letter-spacing: .3px; }
+header p { margin: 0 0 22px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.sub-h { font-size: 12px; font-weight: 600; color: var(--muted); margin: 22px 4px 8px; letter-spacing: .5px; }
+
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; margin-bottom: 12px; overflow: hidden; }
+.item { display: flex; align-items: center; gap: 16px; padding: 14px 18px; min-height: 58px; }
+.item + .item { border-top: 1px solid var(--line); }
+.txt { flex: 1; min-width: 0; }
+.t { font-weight: 600; }
+.d { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.5; }
+
+/* 切換鈕 */
+.switch { position: relative; width: 44px; height: 26px; flex: none; cursor: pointer; }
+.switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+.switch span { position: absolute; inset: 0; background: #3a3a40; border-radius: 13px; transition: background .2s; }
+.switch span::after { content: ""; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.4); transition: transform .22s cubic-bezier(.3, 1.4, .6, 1); }
+.switch input:checked + span { background: var(--ok); }
+.switch input:checked + span::after { transform: translateX(18px); }
+.switch input:focus-visible + span { box-shadow: 0 0 0 3px rgba(10,132,255,.5); }
+
+/* 欄位 */
+.field { display: flex; align-items: center; gap: 8px; flex: none; }
+.field.wide { min-width: 240px; }
+.field.wide input, .field.wide select { flex: 1; }
+.unit { color: var(--muted); font-size: 13px; }
+input[type=text], input[type=email], input[type=password], input[type=number], input[type=time], select {
+  background: #121215; border: 1px solid #2f2f35; border-radius: 9px; padding: 8px 11px; outline: none;
+  transition: border-color .15s, box-shadow .15s; user-select: text; min-width: 0;
+}
+input[type=number] { width: 84px; text-align: right; }
+input[type=time] { width: 150px; color-scheme: dark; }
+select { padding-right: 30px; appearance: none; cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, #999 50%), linear-gradient(135deg, #999 50%, transparent 50%);
+  background-position: calc(100% - 15px) 52%, calc(100% - 10px) 52%; background-size: 5px 5px; background-repeat: no-repeat; }
+select option { background: #1b1b1e; }
+input:hover, select:hover { border-color: #3d3d44; }
+input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(10,132,255,.22); }
+
+button.ghost, button.add, .acc-foot button {
+  border: 1px solid #34343a; background: #232327; border-radius: 9px; padding: 8px 14px; cursor: pointer; transition: background .15s, border-color .15s;
+}
+button.ghost:hover, button.add:hover, .acc-foot button:hover { background: #2b2b30; border-color: #44444b; }
+button.primary { background: var(--accent); border: 0; border-radius: 10px; padding: 10px 22px; font-weight: 600; cursor: pointer; transition: filter .15s, transform .1s; }
+button.primary:hover { filter: brightness(1.12); }
+button.primary:active { transform: scale(.97); }
+
+/* 信箱帳號 */
+.account { background: var(--card); border: 1px solid var(--line); border-radius: 14px; margin-bottom: 12px; overflow: hidden; }
+.acc-head { display: flex; align-items: center; gap: 12px; padding: 12px 18px; background: var(--card-2); border-bottom: 1px solid var(--line); }
+.acc-head b { flex: 1; }
+.prov { width: 26px; height: 26px; border-radius: 8px; display: inline-grid; place-items: center; font-weight: 800; font-size: 13px; color: #fff; flex: none; }
+.prov.gmail { background: linear-gradient(135deg, #ea4335, #fbbc05); }
+.prov.yahoo { background: linear-gradient(135deg, #6001d2, #a855f7); }
+.prov.custom { background: linear-gradient(135deg, #636366, #8e8e93); }
+.account .item { padding: 10px 18px; min-height: 50px; }
+.account .item .t { font-weight: 500; color: #d6d6dc; width: 110px; flex: none; }
+.account .item input { flex: 1; }
+.account .custom-only { display: none; }
+.account.custom .custom-only { display: flex; }
+.acc-foot { display: flex; align-items: center; gap: 12px; padding: 10px 18px 14px; }
+button.del { border: 0; background: none; color: var(--err); cursor: pointer; padding: 4px 8px; border-radius: 7px; font-size: 13px; }
+button.del:hover { background: rgba(255,105,97,.12); }
+.add-row { display: flex; gap: 10px; flex-wrap: wrap; margin: 4px 0 18px; }
+button.add { display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 8px; }
+button.add .prov { width: 24px; height: 24px; font-size: 12px; }
+#accounts:empty::before { content: "還沒有帳號，從下面新增一個。"; display: block; color: var(--dim); padding: 18px; text-align: center; border: 1px dashed var(--line); border-radius: 14px; margin-bottom: 12px; }
+
+.callout { background: rgba(10,132,255,.08); border: 1px solid rgba(10,132,255,.25); border-radius: 12px; padding: 14px 16px; font-size: 12.5px; line-height: 1.8; color: #c8c8d0; }
+.callout-t { font-weight: 700; color: #fff; margin-bottom: 4px; font-size: 13px; }
+.note { color: var(--dim); font-size: 12px; margin: 10px 4px; }
+.legend { display: flex; gap: 18px; flex-wrap: wrap; color: var(--muted); font-size: 12px; margin: 6px 4px; }
+.legend span { display: flex; align-items: center; gap: 6px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.dot.g { background: #30d158; } .dot.y { background: #ffd60a; } .dot.r { background: #ff6961; } .dot.b { background: #64d2ff; }
+
+.status { font-size: 12.5px; }
+.status.ok { color: var(--ok); } .status.err { color: var(--err); }
+
+/* 底部儲存列 */
+.bar {
+  position: fixed; left: 220px; right: 0; bottom: 0; display: flex; align-items: center; justify-content: flex-end; gap: 16px;
+  padding: 14px 36px; background: rgba(14,14,16,.82); backdrop-filter: blur(14px); border-top: 1px solid var(--line);
+}
+.bar .status { margin-right: auto; }
+.bar.dirty .status:empty::before { content: "有尚未儲存的變更"; color: #ffd60a; }
