@@ -189,7 +189,7 @@ function applyAutoStart() {
 // ---------- 音樂 ----------
 let keySince = 0;
 let sysThumb = false; // 封面是否來自系統（優先於網路搜尋結果）
-let artTriedFor = ''; // 這次切到這個來源後是否已經找過備援封面
+let artTries = 0, artRetryAt = 0, artBusy = false; // 備援封面的嘗試次數與下次重試時間
 const thumbCache = new Map(); // 記住每首歌/每個直播的封面，切回來時立刻顯示
 const art = require('./lib/art');
 
@@ -207,7 +207,7 @@ async function onMediaState(st) {
   const live = st.has && src.kind === 'live';
   const video = st.has && src.kind === 'video';
   if (key !== lyricsKey) {
-    lyricsKey = key; keySince = Date.now(); artTriedFor = '';
+    lyricsKey = key; keySince = Date.now(); artTries = 0; artRetryAt = 0;
     const cached = thumbCache.get(key); thumb = cached ? cached.url : null; sysThumb = cached ? cached.sys : false;
     snapshot.lyrics = null;
     send('lyrics', { key, status: !key ? 'none' : (live || video) ? 'skip' : 'loading', lines: [] });
@@ -219,13 +219,19 @@ async function onMediaState(st) {
     }
   }
   // Twitch：不用系統給的直播預覽圖，改用主播頭像
-  if (st.thumb && src.site !== 'twitch') { thumb = st.thumb; sysThumb = true; remember(key, thumb, true); }
+  // Twitch 不用系統給的直播預覽圖（改用頭像）；但「猜測是 Twitch」卻查不到頭像時，就用系統的圖
+  const useSys = src.site !== 'twitch' || (src.guess && artTries >= 1 && !artBusy && !thumb);
+  if (st.thumb && useSys) { thumb = st.thumb; sysThumb = true; remember(key, thumb, true); }
   const wait = src.site === 'twitch' ? 0 : 2500;
-  if (key && !thumb && artTriedFor !== key && Date.now() - keySince >= wait) {
-    artTriedFor = key;
+  // 找不到時 30 秒後再試（網路暫時失敗、Twitch 查詢逾時等），每首歌/每個直播最多試 4 次
+  if (key && !thumb && Date.now() - keySince >= wait && !artBusy && artTries < 4 && Date.now() >= artRetryAt) {
+    artBusy = true; artTries++;
     art.fallback(st).then((url) => {
-      if (url && lyricsKey === key && !sysThumb) { thumb = url; remember(key, url, false); send('media', { ...snapshot.media, thumb }); }
-    });
+      artBusy = false;
+      if (lyricsKey !== key) return;
+      if (url && !sysThumb) { thumb = url; remember(key, url, false); send('media', { ...snapshot.media, thumb }); }
+      else if (!url) artRetryAt = Date.now() + 30000;
+    }, () => { artBusy = false; artRetryAt = Date.now() + 30000; });
   }
   snapshot.media = { ...st, thumb: thumb || null, key, live, video, site: src.site };
   send('media', snapshot.media);
