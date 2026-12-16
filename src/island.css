@@ -8,7 +8,7 @@ body {
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 
 #island {
-  position: relative; margin-top: 2px;
+  position: relative; margin-top: 12px; /* = main.js 的 MY */
   width: 180px; height: 38px; border-radius: 19px;
   background: #000; overflow: hidden;
   box-shadow: 0 6px 24px rgba(0,0,0,.35);
@@ -19,7 +19,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 }
 /* 底部模式：貼齊視窗底部，展開時往上長 */
 body.pos-bottom { align-items: flex-end; }
-body.pos-bottom #island { margin-top: 0; margin-bottom: 4px; box-shadow: 0 -2px 18px rgba(0,0,0,.35); }
+body.pos-bottom #island { margin-top: 0; margin-bottom: 12px; box-shadow: 0 -2px 18px rgba(0,0,0,.35); }
 #island.mode-expanded { border-radius: 34px; }
 #island.mode-alert { border-radius: 30px; }
 #island.bump { animation: bump .6s cubic-bezier(.34, 1.56, .64, 1); }

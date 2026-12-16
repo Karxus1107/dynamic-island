@@ -33,7 +33,6 @@ app.on('child-process-gone', (_e, d) => mlog(`child-process-gone type=${d.type} 
 app.on('render-process-gone', (_e, _wc, d) => mlog(`render-process-gone reason=${d.reason} code=${d.exitCode}`));
 app.on('before-quit', () => mlog('before-quit'));
 
-const W = 600, H = 380;
 let island = null, settingsWin = null, tray = null, weatherTimer = null;
 const snapshot = { media: null, lyrics: null, weather: null, mail: [], reminders: null, battery: [] };
 let lyricsKey = '', thumb = null;
@@ -41,27 +40,43 @@ let batteryDelayDone = false;
 
 const send = (ch, data) => { if (island && !island.isDestroyed()) island.webContents.send(ch, data); };
 
+// 視窗大小 = 島的大小 + 一點陰影邊距，不再用一個大的「點擊穿透」透明視窗。
+// 原因：Windows 上 setIgnoreMouseEvents 的穿透狀態有時會卡住，造成島看得到、會展開，但所有按鈕都按不到。
+// 現在視窗只蓋住島本身，永遠可以點；展開時先放大視窗再播動畫，收合時播完動畫再縮小視窗。
+const MX = 14, MY = 12; // 左右、上下的陰影邊距
+let winSize = { w: 180 + MX * 2, h: 38 + MY * 2 };
+let shrinkTimer = null;
 function placeIsland() {
-  if (!island) return;
-  // 用工作區域（扣掉工作列）計算，工作列在上/下、自動隱藏都能正確貼齊
+  if (!island || island.isDestroyed()) return;
   const wa = screen.getPrimaryDisplay().workArea;
   const ui = store.get().ui;
   const off = ui.topOffset || 0;
-  const y = ui.position === 'bottom' ? wa.y + wa.height - H - off : wa.y + off;
-  island.setBounds({ x: Math.round(wa.x + (wa.width - W) / 2), y, width: W, height: H });
+  const { w, h } = winSize;
+  const y = ui.position === 'bottom' ? wa.y + wa.height - h - off + MY - 4 : wa.y + off - MY + 2;
+  island.setBounds({ x: Math.round(wa.x + (wa.width - w) / 2), y: Math.round(y), width: Math.round(w), height: Math.round(h) });
+}
+function fitWindow(r) {
+  const want = { w: r.w + MX * 2, h: r.h + MY * 2 };
+  clearTimeout(shrinkTimer);
+  const grow = { w: Math.max(want.w, winSize.w), h: Math.max(want.h, winSize.h) };
+  if (grow.w !== winSize.w || grow.h !== winSize.h) { winSize = grow; placeIsland(); }
+  if (want.w < winSize.w || want.h < winSize.h) {
+    // 等收合動畫（0.5 秒）跑完再縮小視窗
+    shrinkTimer = setTimeout(() => { winSize = want; placeIsland(); }, 600);
+  }
 }
 
 function createIsland() {
   island = new BrowserWindow({
-    width: W, height: H, frame: false, transparent: true, resizable: false, movable: false,
+    width: winSize.w, height: winSize.h, frame: false, transparent: true, resizable: false, movable: false,
     minimizable: false, maximizable: false, alwaysOnTop: true, skipTaskbar: true, focusable: false,
     hasShadow: false, show: false, backgroundColor: '#00000000',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false }
   });
   placeIsland();
   island.setAlwaysOnTop(true, 'screen-saver');
-  ignoring = null; hovering = false;
-  setIgnore(true);
+  hovering = false;
+  island.setIgnoreMouseEvents(false); // 視窗只蓋住島，不需要點擊穿透
   island.loadFile(path.join(__dirname, 'src', 'island.html'));
   island.once('ready-to-show', () => applyVisibility());
   island.on('closed', () => { island = null; });
@@ -76,12 +91,6 @@ function createIsland() {
 // Windows 上轉送有時會停掉，靈動島就會一直「穿透」、按鈕按不到。
 let hoverRect = { w: 180, h: 38, bottom: false };
 let hovering = false, ignoring = null, hoverTick = 0;
-function setIgnore(ignore, force) {
-  if (!island || island.isDestroyed()) return;
-  if (!force && ignoring === ignore) return;
-  ignoring = ignore;
-  island.setIgnoreMouseEvents(ignore, { forward: true });
-}
 function pollHover() {
   if (!island || island.isDestroyed() || !island.isVisible()) {
     if (hovering) { hovering = false; send('hover', false); }
@@ -90,12 +99,10 @@ function pollHover() {
   const b = island.getBounds();
   const p = screen.getCursorScreenPoint();
   const x = b.x + (b.width - hoverRect.w) / 2;
-  const y = hoverRect.bottom ? b.y + b.height - 4 - hoverRect.h : b.y + 2;
+  const y = hoverRect.bottom ? b.y + b.height - MY - hoverRect.h : b.y + MY;
   const pad = 2;
   const inside = p.x >= x - pad && p.x <= x + hoverRect.w + pad && p.y >= y - pad && p.y <= y + hoverRect.h + pad;
-  // 每秒重新套用一次，萬一 Windows 那邊的狀態跑掉也能自己恢復
   const force = ++hoverTick % 20 === 0;
-  setIgnore(!inside, force);
   if (inside && !hovering) { hoverSince = Date.now(); coverLogged = false; raise(); }
   if (inside !== hovering || force) { hovering = inside; send('hover', inside); }
   if (inside) checkCovered();
@@ -123,7 +130,7 @@ function checkCovered() {
     coverLogged = true;
     mlog(`點擊被擋住：游標下是 ${u.underName || '?'}（${u.underClass}）` + (captured ? `，滑鼠被 ${u.captureName || '?'} 抓住` : ''));
   }
-  if (Date.now() - lastRaise > 1000) raise();
+  // 只在剛移上去時拉一次，不重複呼叫（反覆調整視窗層級可能干擾點擊）
 }
 setInterval(pollHover, 50);
 
@@ -145,7 +152,7 @@ function applyVisibility() {
   if (!island) return;
   const suppressed = fsActive && store.get().ui.hideOnFullscreen !== false;
   const show = !userHidden && !suppressed;
-  if (show && !island.isVisible()) { placeIsland(); island.showInactive(); raise(); setIgnore(true, true); }
+  if (show && !island.isVisible()) { placeIsland(); island.showInactive(); raise(); }
   if (!show && island.isVisible()) island.hide();
   send('suppress', !show);
 }
@@ -280,7 +287,11 @@ battery.on('update', (list) => { snapshot.battery = list; send('battery', list);
 battery.on('alert', (a) => send('alert', a));
 
 // ---------- IPC ----------
-ipcMain.on('island:rect', (_e, r) => { if (r && r.w > 0 && r.h > 0) hoverRect = { w: +r.w, h: +r.h, bottom: !!r.bottom }; });
+ipcMain.on('island:rect', (_e, r) => {
+  if (!(r && r.w > 0 && r.h > 0)) return;
+  hoverRect = { w: +r.w, h: +r.h, bottom: !!r.bottom };
+  fitWindow(hoverRect);
+});
 ipcMain.on('media:cmd', (_e, c, arg) => media.command(c, arg));
 ipcMain.on('mail:open', (_e, id) => { mail.clearNew(id); const url = mail.webUrl(id); if (url) shell.openExternal(url); });
 ipcMain.on('reminder:action', (_e, type, act) => reminders.action(type, act));
