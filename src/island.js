@@ -76,6 +76,8 @@ function leave() {
   }, 350);
 }
 api.onHover((v) => (v ? enter() : leave()));
+// 告訴主程式「點擊有收到」，主程式用來偵測點擊是否被吃掉
+document.addEventListener('pointerdown', () => api.pointer(), true);
 
 // ---------- 收合內容 ----------
 function currentLyricText() {

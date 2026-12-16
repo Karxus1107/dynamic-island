@@ -63,6 +63,10 @@ public static class FSU {
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
   [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
   [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint tid, ref GUITHREADINFO info);
+  [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vKey);
+  // 左鍵是否按著（用來偵測「點了靈動島，但點擊沒送到靈動島」）
+  public static bool LeftDown() { return (GetAsyncKeyState(1) & 0x8000) != 0; }
+  public static string Cursor() { POINT p; GetCursorPos(out p); return p.X + "," + p.Y; }
   // 游標底下最上層的視窗，以及目前抓住滑鼠（capture）的視窗：用來找出是誰擋住了靈動島的點擊
   public static string Under() {
     POINT p; if (!GetCursorPos(out p)) return "";
@@ -90,18 +94,25 @@ function NameOf($id) {
     return $names[$id]
 }
 $tick = 0
+$wasDown = $false
 while ($true) {
-    # 每 250ms 回報游標底下的視窗（有變化才輸出）
+    # 每 50ms：回報游標底下的視窗（有變化才輸出）、偵測左鍵按下
     $u = [FSU]::Under()
+    $parts = $u.Split('|')
     if ($u -ne $lastUnder) {
         $lastUnder = $u
-        $parts = $u.Split('|')
         if ($parts.Length -eq 3) {
             [Console]::Out.WriteLine((@{ under = [int]$parts[0]; underName = (NameOf $parts[0]); underClass = $parts[1]; capture = [int]$parts[2]; captureName = (NameOf $parts[2]) } | ConvertTo-Json -Compress))
         }
     }
+    $down = [FSU]::LeftDown()
+    if ($down -and -not $wasDown -and $parts.Length -eq 3) {
+        $xy = ([FSU]::Cursor()).Split(',')
+        [Console]::Out.WriteLine((@{ click = $true; x = [int]$xy[0]; y = [int]$xy[1]; under = [int]$parts[0]; underName = (NameOf $parts[0]); underClass = $parts[1] } | ConvertTo-Json -Compress))
+    }
+    $wasDown = $down
     $tick++
-    if ($tick % 4 -ne 0) { Start-Sleep -Milliseconds 250; continue }
+    if ($tick % 20 -ne 0) { Start-Sleep -Milliseconds 50; continue }
 
     if ($readTask.IsCompleted) {
         if ($readTask.IsFaulted -or $readTask.Result -le 0) { exit 0 }
@@ -121,5 +132,5 @@ while ($true) {
         if ($fs -eq 1 -and $pidNow) { $exe = (Get-Process -Id $pidNow).ProcessName }
         [Console]::Out.WriteLine((@{ fullscreen = ($fs -eq 1); exe = "$exe" } | ConvertTo-Json -Compress))
     }
-    Start-Sleep -Milliseconds 250
+    Start-Sleep -Milliseconds 50
 }

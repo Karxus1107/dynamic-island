@@ -15,6 +15,9 @@ const battery = require('./lib/battery');
 // （舊版只呼叫 app.quit()，程式還是會繼續跑、短暫出現靈動島後又消失）
 if (!app.requestSingleInstanceLock()) { app.exit(0); return; }
 app.setAppUserModelId('local.dynamic.island');
+// 關閉 GPU 硬體加速：透明視窗由 GPU 合成時，玩完全螢幕遊戲（DirectX 獨佔）或顯示卡重置後，
+// Windows 判斷點擊的那層有時會變成全透明，靈動島看得到卻點不到。改用軟體繪製，小視窗的效能影響很小。
+app.disableHardwareAcceleration();
 
 // ---------- 診斷記錄：%APPDATA%\DynamicIsland\main.log ----------
 const fs = require('fs');
@@ -29,7 +32,10 @@ const isAutostart = process.argv.includes('--autostart');
 mlog(`start v${app.getVersion()} pid=${process.pid} autostart=${isAutostart}`);
 process.on('uncaughtException', (e) => mlog('uncaughtException: ' + (e && e.stack || e)));
 process.on('unhandledRejection', (e) => mlog('unhandledRejection: ' + (e && e.stack || e)));
-app.on('child-process-gone', (_e, d) => mlog(`child-process-gone type=${d.type} reason=${d.reason} code=${d.exitCode}`));
+app.on('child-process-gone', (_e, d) => {
+  mlog(`child-process-gone type=${d.type} reason=${d.reason} code=${d.exitCode}`);
+  if (d.type === 'GPU' && island) setTimeout(() => recreateIsland('GPU 程序重啟'), 1500);
+});
 app.on('render-process-gone', (_e, _wc, d) => mlog(`render-process-gone reason=${d.reason} code=${d.exitCode}`));
 app.on('before-quit', () => mlog('before-quit'));
 
@@ -79,10 +85,11 @@ function createIsland() {
   island.setIgnoreMouseEvents(false); // 視窗只蓋住島，不需要點擊穿透
   island.loadFile(path.join(__dirname, 'src', 'island.html'));
   island.once('ready-to-show', () => applyVisibility());
-  island.on('closed', () => { island = null; });
+  const win = island;
+  win.on('closed', () => { if (island === win) island = null; });
   // 介面程序意外結束時自動重建，不讓靈動島消失
-  island.webContents.on('render-process-gone', () => {
-    setTimeout(() => { if (island && !island.isDestroyed()) island.destroy(); island = null; createIsland(); }, 1000);
+  win.webContents.on('render-process-gone', () => {
+    setTimeout(() => { if (island === win) recreateIsland('介面程序結束'); }, 1000);
   });
 }
 
@@ -133,6 +140,31 @@ function checkCovered() {
   // 只在剛移上去時拉一次，不重複呼叫（反覆調整視窗層級可能干擾點擊）
 }
 setInterval(pollHover, 50);
+
+// ---------- 點擊遺失偵測與自動修復 ----------
+// fullscreen.ps1 每 50ms 讀左鍵狀態。游標在島上按下左鍵，介面卻沒收到 pointerdown，
+// 就表示點擊被吃掉了：記錄當下狀態，並重建靈動島視窗（不論是被擋住還是視窗本身壞掉都能恢復）。
+let lastPointer = 0, lastHeal = 0;
+ipcMain.on('island:pointer', () => { lastPointer = Date.now(); });
+fullscreen.on('click', (c) => {
+  if (!island || island.isDestroyed() || !island.isVisible() || !hovering) return;
+  const t = Date.now();
+  setTimeout(() => {
+    if (lastPointer >= t - 600) return; // 介面有收到，正常
+    const b = island.getBounds();
+    mlog(`點擊遺失：游標下是 ${c.underName || '?'}（${c.underClass}，pid ${c.under}${c.under === process.pid ? '＝靈動島' : ''}）` +
+      ` 視窗=${JSON.stringify(b)} 島=${JSON.stringify(hoverRect)} 置頂=${island.isAlwaysOnTop()} 全螢幕=${fsActive}`);
+    if (Date.now() - lastHeal > 10000) { lastHeal = Date.now(); recreateIsland('點擊遺失'); }
+  }, 500);
+});
+
+function recreateIsland(reason) {
+  mlog('重建靈動島視窗：' + reason);
+  const old = island;
+  island = null;
+  if (old && !old.isDestroyed()) old.destroy();
+  createIsland();
+}
 
 function openSettings() {
   if (settingsWin && !settingsWin.isDestroyed()) { settingsWin.show(); settingsWin.focus(); return; }
