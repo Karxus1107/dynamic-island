@@ -70,16 +70,30 @@ function placeIsland() {
   const { w, h } = winSize;
   const y = ui.position === 'bottom' ? wa.y + wa.height - h - off + MY - 4 : wa.y + off - MY + 2;
   island.setBounds({ x: Math.round(wa.x + (wa.width - w) / 2), y: Math.round(y), width: Math.round(w), height: Math.round(h) });
+  applyShape();
+}
+// 視窗的「可點擊形狀」只限島本身（setShape）：透明的陰影邊距和島周圍的空白不擋滑鼠，
+// 點擊會直接傳給底下的視窗。底部模式時島緊貼其他視窗的按鈕、捲軸，這點特別重要。
+let shapeRect = { w: 180, h: 38 };
+function applyShape() {
+  if (!island || island.isDestroyed() || process.platform !== 'win32') return;
+  const { w, h } = winSize;
+  const bottom = store.get().ui.position === 'bottom';
+  const rw = Math.min(shapeRect.w, w), rh = Math.min(shapeRect.h, h);
+  const x = Math.round((w - rw) / 2);
+  const y = Math.round(bottom ? h - MY - rh : MY);
+  try { island.setShape([{ x, y, width: Math.round(rw), height: Math.round(rh) }]); } catch { /* ignore */ }
 }
 function fitWindow(r) {
   const want = { w: r.w + MX * 2, h: r.h + MY * 2 };
   clearTimeout(shrinkTimer);
   const grow = { w: Math.max(want.w, winSize.w), h: Math.max(want.h, winSize.h) };
   if (grow.w !== winSize.w || grow.h !== winSize.h) { winSize = grow; placeIsland(); }
-  if (want.w < winSize.w || want.h < winSize.h) {
-    // 等收合動畫（0.5 秒）跑完再縮小視窗
-    shrinkTimer = setTimeout(() => { winSize = want; placeIsland(); }, 600);
-  }
+  // 變大：立刻擴大可點擊範圍；變小：等收合動畫（0.5 秒）跑完再縮
+  if (r.w >= shapeRect.w && r.h >= shapeRect.h) { shapeRect = { w: r.w, h: r.h }; applyShape(); }
+  if (want.w < winSize.w || want.h < winSize.h || r.w < shapeRect.w || r.h < shapeRect.h) {
+    shrinkTimer = setTimeout(() => { winSize = want; shapeRect = { w: r.w, h: r.h }; placeIsland(); }, 600);
+  } else { shapeRect = { w: r.w, h: r.h }; applyShape(); }
 }
 
 function createIsland() {

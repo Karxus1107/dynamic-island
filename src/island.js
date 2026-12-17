@@ -58,14 +58,18 @@ function sendRect() {
   const t = S.target || { w: el.offsetWidth, h: el.offsetHeight };
   api.setRect({ w: t.w, h: t.h, bottom: document.body.classList.contains('pos-bottom') });
 }
+// 游標要在島上停留一下（約 0.25 秒）才展開，避免只是從旁邊經過、或在底下視窗操作時誤觸展開
+let enterTimer = null;
 function enter() {
   clearTimeout(leaveTimer);
   if (S.hover) return;
   S.hover = true;
-  if (S.mode === 'compact') setMode('expanded');
   if (S.alert) clearTimeout(S.alertTimer);
+  clearTimeout(enterTimer);
+  enterTimer = setTimeout(() => { if (S.hover && S.mode === 'compact') setMode('expanded'); }, 250);
 }
 function leave() {
+  clearTimeout(enterTimer);
   if (!S.hover) return;
   S.hover = false;
   clearTimeout(leaveTimer);
