@@ -84,16 +84,30 @@ function applyShape() {
   const y = Math.round(bottom ? h - MY - rh : MY);
   try { island.setShape([{ x, y, width: Math.round(rw), height: Math.round(rh) }]); } catch { /* ignore */ }
 }
+// 介面每 0.5 秒就會因為播放進度等更新重送一次大小。舊版每次都把「延後縮小」的計時器重設，
+// 結果計時器永遠跑不完：展開過一次之後，視窗（和可點擊範圍）就一直維持展開時的大小，擋住底下的按鈕。
+// 現在只有目標大小真的改變時才重設計時器。
+let pending = null; // 正在等待縮小到的大小
 function fitWindow(r) {
   const want = { w: r.w + MX * 2, h: r.h + MY * 2 };
-  clearTimeout(shrinkTimer);
+  const same = (a, b) => a && b && a.w === b.w && a.h === b.h;
+  if (want.w >= winSize.w && want.h >= winSize.h) {
+    // 變大（或一樣）：立刻套用，取消等待中的縮小
+    clearTimeout(shrinkTimer); pending = null;
+    if (!same(want, winSize)) { winSize = want; placeIsland(); }
+    if (!same(r, shapeRect)) { shapeRect = { w: r.w, h: r.h }; applyShape(); }
+    return;
+  }
+  // 某一邊需要變大：先放大那一邊
   const grow = { w: Math.max(want.w, winSize.w), h: Math.max(want.h, winSize.h) };
-  if (grow.w !== winSize.w || grow.h !== winSize.h) { winSize = grow; placeIsland(); }
-  // 變大：立刻擴大可點擊範圍；變小：等收合動畫（0.5 秒）跑完再縮
-  if (r.w >= shapeRect.w && r.h >= shapeRect.h) { shapeRect = { w: r.w, h: r.h }; applyShape(); }
-  if (want.w < winSize.w || want.h < winSize.h || r.w < shapeRect.w || r.h < shapeRect.h) {
-    shrinkTimer = setTimeout(() => { winSize = want; shapeRect = { w: r.w, h: r.h }; placeIsland(); }, 600);
-  } else { shapeRect = { w: r.w, h: r.h }; applyShape(); }
+  if (!same(grow, winSize)) { winSize = grow; placeIsland(); }
+  const shapeGrow = { w: Math.max(r.w, shapeRect.w), h: Math.max(r.h, shapeRect.h) };
+  if (!same(shapeGrow, shapeRect)) { shapeRect = shapeGrow; applyShape(); }
+  // 縮小：等收合動畫（0.5 秒）跑完；同一個目標已經在等就不要重設
+  if (same(pending, want)) return;
+  clearTimeout(shrinkTimer);
+  pending = want;
+  shrinkTimer = setTimeout(() => { pending = null; winSize = want; shapeRect = { w: r.w, h: r.h }; placeIsland(); }, 600);
 }
 
 function createIsland() {
