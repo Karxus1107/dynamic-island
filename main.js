@@ -9,7 +9,7 @@ const { watcher: mail, testAccount } = require('./lib/mail');
 const reminders = require('./lib/reminders');
 const updater = require('./lib/updater');
 const fullscreen = require('./lib/fullscreen');
-const battery = require('./lib/battery');
+const battery = require('./lib/battery-host');
 
 // 已經有一個在執行時，第二個要「立刻」結束，不能先建立視窗再關掉
 // （舊版只呼叫 app.quit()，程式還是會繼續跑、短暫出現靈動島後又消失）
@@ -38,6 +38,16 @@ app.on('child-process-gone', (_e, d) => {
 });
 app.on('render-process-gone', (_e, _wc, d) => mlog(`render-process-gone reason=${d.reason} code=${d.exitCode}`));
 app.on('before-quit', () => mlog('before-quit'));
+battery.log = mlog;
+// 本機崩潰記錄（不上傳）：%APPDATA%\DynamicIsland\Crashpad
+try { require('electron').crashReporter.start({ uploadToServer: false }); } catch { /* ignore */ }
+// 每 30 分鐘記錄一次記憶體用量，用來判斷長時間執行後是否越吃越多
+setInterval(() => {
+  const m = process.memoryUsage();
+  let total = 0;
+  try { total = app.getAppMetrics().reduce((n, p) => n + (p.memory ? p.memory.workingSetSize : 0), 0); } catch { /* ignore */ }
+  mlog(`記憶體：主程式 ${Math.round(m.rss / 1048576)} MB、全部 ${Math.round(total / 1024)} MB`);
+}, 30 * 60 * 1000);
 
 let island = null, settingsWin = null, tray = null, weatherTimer = null;
 const snapshot = { media: null, lyrics: null, weather: null, mail: [], reminders: null, battery: [] };
