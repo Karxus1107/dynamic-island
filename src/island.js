@@ -242,7 +242,8 @@ function level(d) {
 }
 const pctText = (d) => (d.pct == null ? '--' : `${d.approx ? '≈' : ''}${d.pct}%`);
 // 有充電盒的耳機：在耳機電量後面加上充電盒電量
-const caseText = (d) => (d.parts && d.parts.case != null ? `<span class="case" title="充電盒">盒 ${d.parts.case}%</span>` : '');
+const CASE = svg('<path d="M4 10a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v4a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M4.3 10.5h15.4"/><path d="M11 14.5h2"/>');
+const caseText = (d) => (d.parts && d.parts.case != null ? `<span class="case" title="充電盒 ${d.parts.case}%">${CASE}${d.parts.case}%</span>` : '');
 const SHORT = { logitech: '滑鼠', inzone: '耳機', dualsense: '手把' };
 
 function renderBattery() {
@@ -254,7 +255,7 @@ function renderBattery() {
     const fill = d.pct == null ? 0 : Math.max(d.pct, 8); // 0~7% 也留一點紅色看得到
     return `<div class="batt ${d.asleep ? 'asleep' : ''} ${lv === 'low' ? 'low-warn' : ''}" title="${esc(d.name)}：${esc(d.detail)}">
       <span class="gl">${GLYPH[d.kind] || ''}${d.asleep ? `<span class="moon">${MOON}</span>` : ''}</span>
-      <span class="name">${esc(SHORT[d.id] || d.name)}</span>
+      ${caseText(d) ? '<span class="spacer"></span>' : `<span class="name">${esc(SHORT[d.id] || d.name)}</span>`}
       <span class="cell ${lv}"><i style="width:${fill}%"></i>${d.charging && !d.asleep ? `<span class="bolt">${BOLT}</span>` : ''}</span>
       <span class="pct">${pctText(d)}${caseText(d)}</span></div>`;
   }).join('');
