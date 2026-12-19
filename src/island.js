@@ -242,7 +242,7 @@ function level(d) {
 }
 const pctText = (d) => (d.pct == null ? '--' : `${d.approx ? '≈' : ''}${d.pct}%`);
 // 有充電盒的耳機：在耳機電量後面加上充電盒電量
-const CASE = svg('<path d="M4 10a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v4a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M4.3 10.5h15.4"/><path d="M11 14.5h2"/>');
+const CASE = svg('<path d="M9 5h6a5 5 0 0 1 5 5v.2H4V10a5 5 0 0 1 5-5z"/><path d="M4 11.6h16V14a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/>', true); // 實心充電盒：上蓋 + 盒身
 const caseText = (d) => (d.parts && d.parts.case != null ? `<span class="case" title="充電盒 ${d.parts.case}%">${CASE}${d.parts.case}%</span>` : '');
 const SHORT = { logitech: '滑鼠', inzone: '耳機', dualsense: '手把' };
 
