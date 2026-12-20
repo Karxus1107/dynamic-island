@@ -90,6 +90,9 @@ function fill() {
   $('position').value = cfg.ui.position || 'top';
   $('hideOnFullscreen').checked = cfg.ui.hideOnFullscreen !== false;
   $('autoStart').checked = cfg.ui.autoStart;
+  const c = cfg.claude;
+  $('claudeEnabled').checked = c.enabled; $('claudeSource').value = c.source || 'auto'; $('claudeInterval').value = c.intervalMin;
+  $('claudePill').value = c.pill || 'high'; $('claudeAlert').checked = c.alert; $('claudeAlertPct').value = c.alertPct;
   const b = cfg.battery;
   $('battEnabled').checked = b.enabled; $('battPill').value = b.pill || 'low'; $('battAlert').checked = b.lowAlert; $('battLow').value = b.lowPct;
 }
@@ -103,6 +106,8 @@ $('save').onclick = async () => {
     music: { enabled: $('musicEnabled').checked, sourceFilter: $('sourceFilter').value.trim(), lyricsOffsetMs: num('lyricsOffset', 0) },
     mail: { enabled: $('mailEnabled').checked, intervalMin: Math.max(1, num('mailInterval', 2)), accounts: accounts.filter((a) => a.email.trim()) },
     weather: { enabled: $('weatherEnabled').checked, mode: $('weatherMode').value, city, label: tested && tested.city === city ? tested.label : (city === cfg.weather.city ? cfg.weather.label : '') },
+    claude: { enabled: $('claudeEnabled').checked, source: $('claudeSource').value, intervalMin: Math.min(60, Math.max(2, num('claudeInterval', 5))),
+      pill: $('claudePill').value, alert: $('claudeAlert').checked, alertPct: Math.min(99, Math.max(10, num('claudeAlertPct', 80))) },
     battery: { enabled: $('battEnabled').checked, pill: $('battPill').value, lowAlert: $('battAlert').checked, lowPct: Math.min(50, Math.max(5, num('battLow', 15))) },
     reminders: {
       activeStart: $('activeStart').value || '09:00', activeEnd: $('activeEnd').value || '22:00', sound: $('sound').checked,
@@ -119,4 +124,18 @@ $('save').onclick = async () => {
   setTimeout(() => { $('saveStatus').textContent = ''; }, 3000);
 };
 
-(async () => { cfg = await api.get(); fill(); })();
+// ---------- Claude 用量 ----------
+function showClaude(u) {
+  const st = $('claudeStatus');
+  if (!u) { st.className = 'd status'; st.textContent = '已關閉'; return; }
+  if (u.error) { st.className = 'd status err'; st.textContent = '✗ ' + u.error; return; }
+  st.className = 'd status ok';
+  st.textContent = `✓ 讀取成功（${u.source === 'code' ? 'Claude Code 登入' : 'claude.ai 登入'}）：` +
+    [u.five && `5 小時 ${u.five.pct}%`, u.week && `每週 ${u.week.pct}%`].filter(Boolean).join('、');
+}
+$('claudeLogin').onclick = () => api.loginClaude();
+$('claudeLogout').onclick = async () => { $('claudeStatus').textContent = '登出中…'; showClaude(await api.logoutClaude()); };
+$('claudeTest').onclick = async () => { $('claudeStatus').className = 'd status'; $('claudeStatus').textContent = '讀取中…'; showClaude(await api.testClaude()); };
+api.onClaude(showClaude);
+
+(async () => { cfg = await api.get(); fill(); showClaude(await api.testClaude()); })();

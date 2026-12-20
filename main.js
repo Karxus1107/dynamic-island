@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage, shell, globalShortcut } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage, shell, globalShortcut, session } = require('electron');
 const path = require('path');
 const crypto = require('crypto');
 const store = require('./lib/store');
@@ -10,6 +10,7 @@ const reminders = require('./lib/reminders');
 const updater = require('./lib/updater');
 const fullscreen = require('./lib/fullscreen');
 const battery = require('./lib/battery-host');
+const claude = require('./lib/claude');
 
 // 已經有一個在執行時，第二個要「立刻」結束，不能先建立視窗再關掉
 // （舊版只呼叫 app.quit()，程式還是會繼續跑、短暫出現靈動島後又消失）
@@ -49,8 +50,8 @@ setInterval(() => {
   mlog(`記憶體：主程式 ${Math.round(m.rss / 1048576)} MB、全部 ${Math.round(total / 1024)} MB`);
 }, 30 * 60 * 1000);
 
-let island = null, settingsWin = null, tray = null, weatherTimer = null;
-const snapshot = { media: null, lyrics: null, weather: null, mail: [], reminders: null, battery: [] };
+let island = null, settingsWin = null, tray = null, weatherTimer = null, claudeTimer = null;
+const snapshot = { media: null, lyrics: null, weather: null, mail: [], reminders: null, battery: [], claude: null };
 let lyricsKey = '', thumb = null;
 let batteryDelayDone = false;
 
@@ -242,6 +243,7 @@ function buildTray() {
     { type: 'separator' },
     { label: '立即更新天氣', click: refreshWeather },
     { label: '立即檢查信件', click: () => mail.poll() },
+    { label: '立即更新 Claude 用量', click: refreshClaude },
     { label: `檢查更新（目前 v${app.getVersion()}）`, click: () => updater.check(true) },
     { label: '開機自動啟動', type: 'checkbox', checked: !!s.ui.autoStart, click: (i) => { s.ui.autoStart = i.checked; store.save(s); applyAutoStart(); } },
     { type: 'separator' },
@@ -362,6 +364,78 @@ async function refreshWeather() {
   send('weather', snapshot.weather);
 }
 
+// ---------- Claude 用量 ----------
+// claude.ai 登入用獨立的瀏覽器分頁（cookie 存在 %APPDATA%\DynamicIsland\Partitions\claude），只拿來讀用量。
+let claudeSes = null;
+function claudeSession() {
+  if (claudeSes) return claudeSes;
+  claudeSes = session.fromPartition('persist:claude');
+  // 用一般 Chrome 的 User-Agent：帶 Electron 字樣時，Google 登入和 Cloudflare 可能會擋
+  claudeSes.setUserAgent(claudeSes.getUserAgent().replace(/\s(Electron|DynamicIsland|dynamic-island)\/\S+/g, ''));
+  return claudeSes;
+}
+const claudeFetch = (url, opts) => claudeSession().fetch(url, { ...opts, credentials: 'include' });
+
+let claudeAlerted = '', claudeSeen = false; // 這個 5 小時區間已經通知過的門檻，避免重複跳出
+async function refreshClaude() {
+  const cfg = store.get().claude;
+  if (!cfg.enabled) { snapshot.claude = null; send('claude', null); return snapshot.claude; }
+  try { snapshot.claude = await claude.fetchUsage(cfg.source, claudeFetch); }
+  catch (e) {
+    mlog('claude usage: ' + e.message);
+    // 網路暫時失敗時保留上一次的數字，只標記錯誤
+    const prev = snapshot.claude && !snapshot.claude.error ? snapshot.claude : null;
+    snapshot.claude = e.code === 'auth' || !prev ? { error: e.message, code: e.code || 'net' } : { ...prev, stale: e.message };
+  }
+  send('claude', snapshot.claude);
+  checkClaudeAlert(cfg);
+  return snapshot.claude;
+}
+
+function checkClaudeAlert(cfg) {
+  const u = snapshot.claude;
+  if (!cfg.alert || !u || u.error || u.stale || !u.five) return;
+  const f = u.five;
+  const level = f.pct >= 100 ? 100 : f.pct >= cfg.alertPct ? cfg.alertPct : 0;
+  // 啟動後第一次讀到時已超過門檻：記下來但不通知（避免每次開機都跳）
+  const first = !claudeSeen;
+  claudeSeen = true;
+  if (!level) return;
+  const key = `${Math.round((f.resetsAt || 0) / 600000)}|${level}`; // 重置時間每次讀可能差幾秒，以 10 分鐘為單位比較
+  if (claudeAlerted === key) return;
+  claudeAlerted = key;
+  if (first && level < 100) return;
+  send('alert', { type: 'claude', pct: f.pct, resetsAt: f.resetsAt, limit: level >= 100 });
+}
+
+let claudeLoginWin = null;
+function openClaudeLogin() {
+  if (claudeLoginWin && !claudeLoginWin.isDestroyed()) { claudeLoginWin.show(); claudeLoginWin.focus(); return; }
+  const w = new BrowserWindow({
+    width: 480, height: 720, title: '登入 claude.ai', autoHideMenuBar: true, backgroundColor: '#ffffff',
+    icon: path.join(__dirname, 'assets', 'icon.png'),
+    webPreferences: { session: claudeSession(), contextIsolation: true, nodeIntegration: false, sandbox: true }
+  });
+  claudeLoginWin = w;
+  w.webContents.setWindowOpenHandler(({ url }) => {
+    // Google 登入等彈出視窗留在同一個分頁裡開；其他連結交給系統瀏覽器
+    if (/^https:\/\/(accounts\.google\.com|claude\.ai|[^/]*\.claude\.ai|appleid\.apple\.com)\//.test(url)) return { action: 'allow', overrideBrowserWindowOptions: { webPreferences: { session: claudeSession() } } };
+    if (/^https:\/\//.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  // 登入完成會跳到 /new 或 /chats 等頁面：讀一次用量，成功就自動關閉視窗
+  w.webContents.on('did-navigate', async (_e, url) => {
+    if (!/^https:\/\/claude\.ai\/(new|chats?|recents|project)/.test(url)) return;
+    const u = await refreshClaude();
+    if (u && !u.error && !w.isDestroyed()) w.close();
+  });
+  w.on('closed', () => {
+    if (claudeLoginWin === w) claudeLoginWin = null;
+    refreshClaude().then((u) => { if (settingsWin && !settingsWin.isDestroyed()) settingsWin.webContents.send('claude', u); });
+  });
+  w.loadURL(claude.WEB + '/login');
+}
+
 // ---------- 啟動各模組 ----------
 function startModules() {
   const s = store.get();
@@ -385,6 +459,10 @@ function startModules() {
   refreshWeather();
   if (weatherTimer) clearInterval(weatherTimer);
   weatherTimer = setInterval(refreshWeather, 15 * 60 * 1000);
+
+  refreshClaude();
+  if (claudeTimer) clearInterval(claudeTimer);
+  claudeTimer = setInterval(refreshClaude, Math.max(2, s.claude.intervalMin || 5) * 60 * 1000);
 
   send('config', publicConfig());
   placeIsland();
@@ -449,6 +527,14 @@ ipcMain.handle('weather:test', async (_e, city) => {
   try { const g = await weather.geocode(city); return { ok: true, ...g }; }
   catch (e) { return { ok: false, error: e.message }; }
 });
+
+ipcMain.handle('claude:test', () => refreshClaude());
+ipcMain.on('claude:login', openClaudeLogin);
+ipcMain.handle('claude:logout', async () => {
+  await claudeSession().clearStorageData();
+  return refreshClaude();
+});
+ipcMain.on('claude:open', () => shell.openExternal(claude.WEB + '/settings/usage'));
 
 ipcMain.on('open-external', (_e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });
 
