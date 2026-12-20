@@ -133,7 +133,8 @@ function renderMedia() {
   const m = S.media;
   if (!hasMedia()) { $('artBg').classList.remove('has'); layout(); renderPill(); return; }
   $('title').textContent = m.title;
-  $('artist').textContent = [m.artist, m.album].filter(Boolean).join(' · ');
+  $('artist').textContent = [m.artist, m.album, m.youtube && m.video ? 'YouTube' : ''].filter(Boolean).join(' · ');
+  $('artWrap').classList.toggle('wide', !!(m.wide && m.thumb)); // YouTube 影片縮圖是 16:9
   $('art').dataset.ph = (m.live || m.video) ? '📺' : '♪';
   if (m.thumb) {
     if ($('art').src !== m.thumb) { $('art').style.visibility = ''; $('artWrap').classList.remove('has-img'); $('art').src = m.thumb; }
