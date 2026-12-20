@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld('island', {
   onMail: on('mail'),
   onReminders: on('reminders'),
   onBattery: on('battery'),
+  onClaude: on('claude'),
+  openClaude: () => ipcRenderer.send('claude:open'),
   onAlert: on('alert'),
   onAlertDismiss: on('alert-dismiss'),
   onConfig: on('config'),
@@ -29,5 +31,9 @@ contextBridge.exposeInMainWorld('settings', {
   save: (s) => ipcRenderer.invoke('settings:save', s),
   testMail: (a) => ipcRenderer.invoke('mail:test', a),
   testCity: (c) => ipcRenderer.invoke('weather:test', c),
+  testClaude: () => ipcRenderer.invoke('claude:test'),
+  loginClaude: () => ipcRenderer.send('claude:login'),
+  logoutClaude: () => ipcRenderer.invoke('claude:logout'),
+  onClaude: on('claude'),
   open: (url) => ipcRenderer.send('open-external', url)
 });

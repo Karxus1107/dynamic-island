@@ -37,6 +37,7 @@ nav button.active .ic { box-shadow: 0 0 0 1px rgba(255,255,255,.12); }
 .ic.weather { background: linear-gradient(135deg, #ffd60a, #ff9f0a); } 
 .ic.remind { background: linear-gradient(135deg, #30d158, #64d2ff); } 
 .ic.battery { background: linear-gradient(135deg, #34c759, #a3e635); } 
+.ic.claude { background: linear-gradient(135deg, #d97757, #ff9f0a); } 
 .ic.look { background: linear-gradient(135deg, #bf5af2, #5e5ce6); } 
 .side-foot { margin-top: auto; padding: 12px 8px 0; font-size: 12px; color: var(--dim); line-height: 1.9; border-top: 1px solid var(--line); }
 kbd { font: 11px "Segoe UI", sans-serif; background: #24242a; border: 1px solid #34343a; border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; color: #ccc; }

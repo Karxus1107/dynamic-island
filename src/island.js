@@ -3,7 +3,7 @@ const api = window.island;
 const el = $('island');
 
 const S = {
-  config: null, media: null, lyrics: null, weather: null, mail: [], reminders: null, battery: [],
+  config: null, media: null, lyrics: null, weather: null, mail: [], reminders: null, battery: [], claude: null,
   base: { pos: 0, at: 0, playing: false }, lyricIdx: -2, mode: 'compact', hover: false,
   alert: null, alertQueue: [], alertTimer: null
 };
@@ -32,7 +32,7 @@ function setMode(mode) {
 function layout() {
   let w, h;
   if (S.mode === 'alert') { w = 440; h = 92; }
-  else if (S.mode === 'expanded') { w = 540; h = (!hasMedia() ? 172 : isLive() ? 176 : isVideo() ? 204 : 288) + (battShown().length ? 32 : 0); }
+  else if (S.mode === 'expanded') { w = 540; h = (!hasMedia() ? 172 : isLive() ? 176 : isVideo() ? 204 : 288) + (battShown().length ? 32 : 0) + (claudeShown() ? 32 : 0); }
   else {
     const text = $('pillText').textContent;
     const side = $('pillLeft').offsetWidth + $('pillRight').offsetWidth;
@@ -108,7 +108,7 @@ function renderPill() {
     const d = new Date();
     text = d.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
   }
-  right += pillBattery();
+  right += pillClaude() + pillBattery();
   if (totalUnseen) right += `<span class="badge">✉ ${totalUnseen > 99 ? '99+' : totalUnseen}</span>`;
 
   const sig = left + '|' + text + '|' + right;
@@ -271,6 +271,67 @@ function pillBattery() {
   return list.map((d) => `<span class="pbatt ${level(d)}" title="${esc(d.name)}"><span class="gl">${GLYPH[d.kind] || ''}</span>${pctText(d)}${caseText(d)}</span>`).join('');
 }
 
+// ---------- Claude 用量 ----------
+const SPARK = svg('<path d="M12 2.5v6M12 15.5v6M2.5 12h6M15.5 12h6M5.3 5.3l4.2 4.2M14.5 14.5l4.2 4.2M18.7 5.3l-4.2 4.2M9.5 14.5l-4.2 4.2"/>');
+const claudeCfg = () => (S.config && S.config.claude) || { enabled: true, alertPct: 80, pill: 'high' };
+const claudeShown = () => claudeCfg().enabled !== false && !!S.claude;
+const claudeLv = (p) => (p >= 100 ? 'full' : p >= (claudeCfg().alertPct || 80) ? 'high' : 'ok');
+// 重置時間：一天內顯示「2 時 13 分後」，更久顯示「週四 15:00」
+function resetText(t, long) {
+  if (!t) return '';
+  const ms = t - Date.now();
+  if (ms <= 0) return '即將重置';
+  const m = Math.ceil(ms / 60000);
+  if (m < 60) return `${m} 分後重置`;
+  if (m < 24 * 60) return `${Math.floor(m / 60)} 時 ${m % 60} 分後重置`;
+  const d = new Date(t);
+  const wd = d.toLocaleDateString('zh-TW', { weekday: 'short' });
+  const hm = d.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
+  return long ? `${wd} ${hm} 重置` : `${wd}重置`;
+}
+const absTime = (t) => (t ? new Date(t).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) : '—');
+
+function claudeMeter(label, w, long) {
+  if (!w) return '';
+  return `<div class="cu ${claudeLv(w.pct)}"><span class="lab">${label}</span>
+    <span class="meter"><i style="width:${Math.max(w.pct, 2)}%"></i></span>
+    <span class="cpct">${w.pct}%</span><span class="reset">${esc(resetText(w.resetsAt, long))}</span></div>`;
+}
+
+function renderClaude() {
+  const row = $('claudeRow');
+  const u = S.claude;
+  row.classList.toggle('has', claudeShown());
+  if (!claudeShown()) { row.innerHTML = ''; layout(); renderPill(); return; }
+  if (u.error) {
+    row.className = 'claude-row has err';
+    row.innerHTML = `<span class="gl spark">${SPARK}</span><span class="cmsg">Claude 用量：${esc(u.error)}</span>`;
+    row.title = '點一下開啟設定';
+  } else {
+    row.className = 'claude-row has' + (u.stale ? ' stale' : '');
+    row.innerHTML = `<span class="gl spark">${SPARK}</span>${claudeMeter('5 小時', u.five, true)}${claudeMeter('每週', u.week, false)}`;
+    const extra = [u.weekOpus && `Opus 每週 ${u.weekOpus.pct}%`, u.weekSonnet && `Sonnet 每週 ${u.weekSonnet.pct}%`].filter(Boolean);
+    row.title = [
+      u.five && `5 小時額度：已用 ${u.five.pct}%，${absTime(u.five.resetsAt)} 重置`,
+      u.week && `每週額度：已用 ${u.week.pct}%，${absTime(u.week.resetsAt)} 重置`,
+      ...extra,
+      `來源：${u.source === 'code' ? 'Claude Code 登入' : 'claude.ai 登入'}${u.plan ? '（' + u.plan + '）' : ''}`,
+      u.stale ? '⚠ 最新一次讀取失敗：' + u.stale : `更新於 ${new Date(u.updated).toLocaleTimeString('zh-TW', { hour12: false })}`,
+      '點一下開啟 claude.ai 用量頁面'
+    ].filter(Boolean).join('\n');
+  }
+  layout();
+  renderPill();
+}
+$('claudeRow').onclick = () => { if (S.claude && !S.claude.error) api.openClaude(); else api.openSettings(); };
+
+function pillClaude() {
+  const c = claudeCfg(), u = S.claude;
+  if (!claudeShown() || u.error || !u.five || c.pill === 'never') return '';
+  if (c.pill !== 'always' && claudeLv(u.five.pct) === 'ok') return '';
+  return `<span class="pclaude ${claudeLv(u.five.pct)}" title="Claude 5 小時用量"><span class="gl">${SPARK}</span>${u.five.pct}%</span>`;
+}
+
 // ---------- 小卡片 ----------
 function renderTiles() {
   const w = S.weather;
@@ -319,6 +380,7 @@ function renderClock() {
   $('bigClock').textContent = d.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
   $('bigDate').textContent = d.toLocaleDateString('zh-TW', { month: 'long', day: 'numeric', weekday: 'long' });
   if (!hasMedia()) renderPill();
+  if (S.claude && !S.claude.error && S.mode === 'expanded') renderClaude();
 }
 
 // ---------- 通知 ----------
@@ -327,7 +389,7 @@ function chime(type) {
   try {
     const ac = new AudioContext();
     if (type === 'update') return;
-    const notes = type === 'mail' ? [880, 1320] : type === 'battery' ? [784, 523] : type === 'water' ? [660, 880, 1100] : [523, 659, 784];
+    const notes = type === 'mail' ? [880, 1320] : type === 'battery' || type === 'claude' ? [784, 523] : type === 'water' ? [660, 880, 1100] : [523, 659, 784];
     notes.forEach((f, i) => {
       const o = ac.createOscillator(), g = ac.createGain();
       o.type = 'sine'; o.frequency.value = f;
@@ -385,6 +447,10 @@ function showAlert(a) {
     icon = '🪫'; title = `${esc(a.name)} 電量低`;
     text = `剩下 ${a.approx ? '約 ' : ''}${a.pct}%，記得充電` + (a.kind === 'headset' && a.detail ? `<br>${esc(a.detail)}` : '');
     actions = [['好', 'primary', nextAlert]];
+  } else if (a.type === 'claude') {
+    icon = '✳'; title = a.limit ? '已達 Claude 5 小時用量上限' : `Claude 5 小時用量已達 ${a.pct}%`;
+    text = a.resetsAt ? `${esc(resetText(a.resetsAt, true))}（${esc(absTime(a.resetsAt))}）` : '';
+    actions = [['查看用量', 'primary', () => { api.openClaude(); nextAlert(); }], ['好', '', nextAlert]];
   } else if (a.type === 'water') {
     icon = '💧'; title = '該喝水囉！';
     text = `今天已經喝了 ${a.cups} / ${a.goal} 杯`;
@@ -408,7 +474,7 @@ function showAlert(a) {
   setMode('alert');
   bump();
   chime(a.type);
-  if (!S.hover) scheduleAlertClose(a.type === 'mail' ? 8000 : a.type === 'battery' ? 15000 : a.type === 'update' && !a.ready ? 5000 : 60000);
+  if (!S.hover) scheduleAlertClose(a.type === 'mail' ? 8000 : a.type === 'battery' || a.type === 'claude' ? 15000 : a.type === 'update' && !a.ready ? 5000 : 60000);
 }
 
 function scheduleAlertClose(ms) {
@@ -418,7 +484,7 @@ function scheduleAlertClose(ms) {
 
 // ---------- 事件 ----------
 function applyPosition() { document.body.classList.toggle('pos-bottom', !!(S.config && S.config.ui.position === 'bottom')); sendRect(); }
-api.onConfig((c) => { S.config = c; applyPosition(); renderTiles(); renderBattery(); });
+api.onConfig((c) => { S.config = c; applyPosition(); renderTiles(); renderBattery(); renderClaude(); });
 api.onMedia((m) => {
   const prevKey = S.media && S.media.key;
   S.media = m;
@@ -438,6 +504,7 @@ api.onWeather((w) => { S.weather = w; renderTiles(); renderPill(); });
 api.onMail((list) => { S.mail = list || []; renderTiles(); renderPill(); });
 api.onReminders((r) => { S.reminders = r; renderTiles(); });
 api.onBattery((list) => { S.battery = list || []; renderBattery(); });
+api.onClaude((u) => { S.claude = u; renderClaude(); });
 api.onAlert(pushAlert);
 api.onAlertDismiss((type) => {
   S.alertQueue = S.alertQueue.filter((x) => x.type !== type);
@@ -446,10 +513,10 @@ api.onAlertDismiss((type) => {
 
 (async () => {
   const st = await api.getState();
-  S.config = st.config; applyPosition(); S.weather = st.weather; S.mail = st.mail || []; S.reminders = st.reminders; S.battery = st.battery || [];
+  S.config = st.config; applyPosition(); S.weather = st.weather; S.mail = st.mail || []; S.reminders = st.reminders; S.battery = st.battery || []; S.claude = st.claude;
   if (st.media) { S.media = st.media; S.base = { pos: st.media.positionMs || 0, at: performance.now(), playing: st.media.status === 'playing' }; }
   S.lyrics = st.lyrics;
-  renderMedia(); renderLyrics(); renderTiles(); renderBattery(); renderClock();
+  renderMedia(); renderLyrics(); renderTiles(); renderBattery(); renderClaude(); renderClock();
   setMode('compact');
   setInterval(renderClock, 10 * 1000);
   requestAnimationFrame(tick);

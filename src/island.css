@@ -165,3 +165,27 @@ body.pos-bottom #island { margin-top: 0; margin-bottom: 12px; }
 .batt .spacer { flex: 1; }
 .batt .pct { display: inline-flex; align-items: center; }
 .batt .case .ico, .pbatt .case .ico { width: 13px; height: 13px; }
+
+/* ---------- Claude 用量 ---------- */
+.claude-row { display: none; align-items: center; gap: 10px; height: 26px; margin-top: -2px; padding: 0 12px 0 10px;
+  border-radius: 13px; background: rgba(255,255,255,.08); font-size: 12px; white-space: nowrap; cursor: pointer; transition: background .15s; }
+.claude-row.has { display: flex; }
+.claude-row:hover { background: rgba(255,255,255,.14); }
+.claude-row .spark { color: #d97757; }
+.claude-row.stale .spark { color: #777; }
+.claude-row .cmsg { flex: 1; min-width: 0; color: #aaa; overflow: hidden; text-overflow: ellipsis; }
+.claude-row.err .cmsg { color: #ff9f0a; }
+.cu { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 6px; }
+.cu + .cu { padding-left: 10px; border-left: 1px solid rgba(255,255,255,.12); }
+.cu .lab { color: #aaa; flex: none; }
+.cu .meter { width: 52px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.16); flex: none; overflow: hidden; }
+.cu .meter i { display: block; height: 100%; border-radius: 3px; background: #d97757; }
+.cu.high .meter i { background: #ffd60a; } .cu.full .meter i { background: #ff453a; }
+.cu .cpct { font-weight: 700; font-variant-numeric: tabular-nums; flex: none; }
+.cu.full .cpct { color: #ff6961; }
+.cu .reset { flex: 1; min-width: 0; color: #888; overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
+.alert-icon.claude { background: linear-gradient(135deg, #d97757, #ff9f0a); }
+/* 收合膠囊裡的小用量 */
+.pclaude { display: flex; align-items: center; gap: 3px; font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: #f0a080; }
+.pclaude .ico { width: 12px; height: 12px; }
+.pclaude.high { color: #ffd60a; } .pclaude.full { color: #ff6961; }
