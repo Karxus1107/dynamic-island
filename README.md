@@ -52,6 +52,7 @@ Windows 可能跳出「Windows 已保護您的電腦」，按「其他資訊 →
 ## YouTube Music
 
 用 Chrome 或 Edge 開 <https://music.youtube.com> 播放就行（安裝成 App 也可以）。程式讀的是 Windows 的「媒體控制」資訊（就是按音量鍵時跳出來的那個），所以 Spotify 等其他播放器其實也能顯示。
+一般 YouTube 影片（`youtube.com`）也會顯示：系統沒給封面時，會到 YouTube 找出是哪支影片並顯示影片縮圖；影片分類不是「音樂」、又找不到歌詞時，改用影片版面，不會再顯示「找不到這首歌的歌詞」。
 如果同時有好幾個東西在播，可以在設定填「只追蹤來源」，例如 `chrome` 或 `msedge`。
 
 歌詞來自 [LRCLIB](https://lrclib.net)。若歌詞比歌聲快或慢，調整「歌詞時間微調」（毫秒，負數 = 歌詞延後）。
@@ -75,6 +76,7 @@ Windows 可能跳出「Windows 已保護您的電腦」，按「其他資訊 →
 main.js            主程式：視窗、系統匣、各模組
 lib/media.js       啟動 media/smtc.ps1 讀取 Windows 媒體資訊
 lib/lyrics.js      LRCLIB 歌詞搜尋與 LRC 解析
+lib/youtube.js     找出正在播的 YouTube 影片（縮圖、是否為音樂）
 lib/mail.js        IMAP 信件檢查（imapflow）
 lib/weather.js     Open-Meteo 天氣與定位
 lib/reminders.js   喝水 / 久坐提醒

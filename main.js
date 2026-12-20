@@ -270,10 +270,38 @@ function remember(key, url, sys) {
   if (thumbCache.size > 60) thumbCache.delete(thumbCache.keys().next().value);
 }
 
+// YouTube（瀏覽器）播放時：系統常常不給封面，而且一般影片也會被當成歌曲去找歌詞。
+// 這種沒有專輯的媒體，到 YouTube 找出是哪支影片，拿縮圖，並用影片分類判斷是不是音樂。
+const youtube = require('./lib/youtube');
+const ytInfo = new Map(); // key → lookup 結果（null = 找不到）
+function ytCandidate(st, src) {
+  return st.has && st.title && !st.album && !src.site && src.kind !== 'live' && st.durationMs > 0;
+}
+function ytLookup(st) {
+  const key = `${st.title}|${st.artist}`;
+  if (ytInfo.has(key)) return Promise.resolve(ytInfo.get(key));
+  return Promise.race([
+    youtube.lookup(st),
+    new Promise((r) => setTimeout(() => r(undefined), 12000))
+  ]).then((res) => {
+    if (res === undefined) mlog('youtube lookup timeout');
+    else if (res) mlog(`youtube ${res.videoId} category=${res.category} thumb=${!!res.thumb}`);
+    return res || null;
+  }, (e) => { mlog('youtube lookup failed: ' + e.message); return null; }).then((res) => {
+    ytInfo.set(key, res); // 失敗也記下來，避免每 0.5 秒重查
+    if (ytInfo.size > 100) ytInfo.delete(ytInfo.keys().next().value);
+    return res;
+  });
+}
+
 async function onMediaState(st) {
   if (st.type !== 'state') return;
   const key = st.has ? `${st.title}|${st.artist}` : '';
   const src = st.has ? art.detect(st) : { site: null, kind: 'music' };
+  const yt = ytCandidate(st, src);
+  const ytRes = yt ? ytInfo.get(key) : undefined;
+  // 判定為一般 YouTube 影片 → 當成影片（不顯示歌詞區）
+  if (ytRes && ytRes.asVideo) src.kind = 'video';
   const live = st.has && src.kind === 'live';
   const video = st.has && src.kind === 'video';
   if (key !== lyricsKey) {
@@ -282,10 +310,24 @@ async function onMediaState(st) {
     snapshot.lyrics = null;
     send('lyrics', { key, status: !key ? 'none' : (live || video) ? 'skip' : 'loading', lines: [] });
     if (key && st.title && !live && !video) {
-      const res = await lyrics.find(st);
-      if (lyricsKey === key) { snapshot.lyrics = { key, ...res }; send('lyrics', snapshot.lyrics); }
+      const [res, info] = await Promise.all([lyrics.find(st), yt && ytInfo.get(key) === undefined ? ytLookup(st) : Promise.resolve(ytInfo.get(key))]);
+      if (lyricsKey !== key) return;
+      // 沒專輯、找不到歌詞，而且 YouTube 分類不是「音樂」（或查不到這支影片）→ 這是一般影片，
+      // 改用影片版面，不顯示「找不到這首歌的歌詞」。有找到歌詞的話照樣顯示。
+      const asVideo = yt && res.status === 'none' && !(info && info.isMusic === true);
+      const lyr = asVideo ? { key, status: 'skip', lines: [] } : { key, ...res };
+      snapshot.lyrics = lyr;
+      send('lyrics', lyr);
+      if (asVideo) ytInfo.set(key, { ...(info || {}), asVideo: true });
+      if (info && info.thumb && !sysThumb) { thumb = info.thumb; remember(key, thumb, false); }
+      return onMediaState(st); // 用新的分類與封面重送一次畫面
     } else if (key) {
       snapshot.lyrics = { key, status: 'skip', lines: [] };
+      if (yt && ytInfo.get(key) === undefined) {
+        ytLookup(st).then((info) => {
+          if (lyricsKey === key && info && info.thumb && !sysThumb) { thumb = info.thumb; remember(key, thumb, false); send('media', { ...snapshot.media, thumb }); }
+        });
+      }
     }
   }
   // Twitch：不用系統給的直播預覽圖，改用主播頭像
@@ -294,7 +336,10 @@ async function onMediaState(st) {
   if (st.thumb && useSys) { thumb = st.thumb; sysThumb = true; remember(key, thumb, true); }
   const wait = src.site === 'twitch' ? 0 : 2500;
   // 找不到時 30 秒後再試（網路暫時失敗、Twitch 查詢逾時等），每首歌/每個直播最多試 4 次
-  if (key && !thumb && Date.now() - keySince >= wait && !artBusy && artTries < 4 && Date.now() >= artRetryAt) {
+  // 還在查 YouTube、已拿到 YouTube 縮圖、或確定不是音樂 → 不去 iTunes 找（避免找到不相干的專輯封面）
+  const yi = ytInfo.get(key);
+  const skipArt = yt && (!ytInfo.has(key) || (yi && (yi.thumb || yi.asVideo)));
+  if (key && !thumb && !skipArt && Date.now() - keySince >= wait && !artBusy && artTries < 4 && Date.now() >= artRetryAt) {
     artBusy = true; artTries++;
     art.fallback(st).then((url) => {
       artBusy = false;
@@ -303,7 +348,8 @@ async function onMediaState(st) {
       else if (!url) artRetryAt = Date.now() + 30000;
     }, () => { artBusy = false; artRetryAt = Date.now() + 30000; });
   }
-  snapshot.media = { ...st, thumb: thumb || null, key, live, video, site: src.site };
+  const ytNow = yt ? ytInfo.get(key) : null;
+  snapshot.media = { ...st, thumb: thumb || null, key, live, video, site: src.site, youtube: !!(ytNow && ytNow.videoId), wide: !!(thumb && !sysThumb && ytNow && thumb === ytNow.thumb) };
   send('media', snapshot.media);
 }
 
