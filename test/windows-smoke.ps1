@@ -27,12 +27,6 @@ function Shot($name) {
     return $bmp
 }
 function Hex($bmp, $x, $y) { $c = $bmp.GetPixel($x, $y); return '{0:x2}{1:x2}{2:x2}' -f $c.R, $c.G, $c.B }
-# 暫時：把截圖印在記錄裡
-function Dump($name) {
-    $i = [System.Drawing.Image]::FromFile((Join-Path (Resolve-Path $Out) "$name.png")); $m = New-Object IO.MemoryStream
-    $i.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg); $s = [Convert]::ToBase64String($m.ToArray())
-    for ($k = 0; $k -lt $s.Length; $k += 4000) { Write-Host "@@$name@@$($s.Substring($k, [Math]::Min(4000, $s.Length - $k)))" }
-}
 function WaitTop($want, $sec) { for ($i = 0; $i -lt $sec * 2 -and [W]::Top() -ne $want; $i++) { Start-Sleep -Milliseconds 500 }; return [W]::Top() }
 function Launch($style) {
     New-Item -ItemType Directory -Force $data | Out-Null
@@ -73,5 +67,4 @@ $log = Join-Path $data 'main.log'
 Get-Content $log -Encoding UTF8
 Copy-Item $log $Out
 Check '點擊沒有遺失、沒有錯誤' (-not (Select-String -Path $log -Pattern '點擊遺失|uncaughtException|render-process-gone|appbar:' -Encoding UTF8)) ''
-'bar', 'bar-panel', 'bar-closed', 'island' | ForEach-Object { Dump $_ }
 if ($failed) { Write-Host "失敗：$($failed -join '、')"; exit 1 }

@@ -46,7 +46,7 @@ b { font-weight: 600; }
 .clock b { font-size: 14px; } .clock i { color: var(--muted); font-size: 12px; }
 
 /* ---------- 正中央：正在播放 ---------- */
-.center { position: relative; display: grid; grid-template-columns: 184px minmax(0, 1fr) 184px; align-items: center; min-width: 0; }
+.center { position: relative; display: grid; --w: clamp(142px, 9.6vw, 184px); grid-template-columns: var(--w) minmax(0, 1fr) var(--w); align-items: center; min-width: 0; }
 .tint { position: absolute; inset: 0; overflow: hidden; opacity: 0; transition: opacity .6s; background-size: 100% auto; background-position: center;
   filter: blur(28px) saturate(1.5); clip-path: inset(0); -webkit-mask-image: linear-gradient(90deg, transparent, #000 25%, #000 75%, transparent); }
 .tint.has { opacity: .32; }
@@ -88,8 +88,8 @@ b { font-weight: 600; }
 .line i { display: block; height: 100%; width: 100%; transform-origin: left; transform: scaleX(0); background: rgba(255,255,255,.75); }
 
 /* 沒有音樂：中央改顯示時間與日期 */
-.idle .now, .idle .ctl, .idle .line { visibility: hidden; }
-.idle .stage { cursor: default; }
+.idle .now, .idle .ctl, .idle .line { display: none; }
+.idle .stage { grid-column: 1 / -1; cursor: default; }
 .idle .solo { flex-direction: row; align-items: baseline; justify-content: center; gap: 12px; align-self: center; line-height: var(--h); font-variant-numeric: tabular-nums; }
 .idle .solo b { font-size: 18px; } .idle .solo i { font-size: 13px; display: inline; }
 
