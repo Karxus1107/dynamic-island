@@ -9,6 +9,7 @@ const { watcher: mail, testAccount } = require('./lib/mail');
 const reminders = require('./lib/reminders');
 const updater = require('./lib/updater');
 const fullscreen = require('./lib/fullscreen');
+const appbar = require('./lib/appbar');
 const battery = require('./lib/battery-host');
 const claude = require('./lib/claude');
 
@@ -65,6 +66,7 @@ let winSize = { w: 180 + MX * 2, h: 38 + MY * 2 };
 let shrinkTimer = null;
 function placeIsland() {
   if (!island || island.isDestroyed()) return;
+  if (barMode()) { placeBar(); return; }
   const wa = screen.getPrimaryDisplay().workArea;
   const ui = store.get().ui;
   const off = ui.topOffset || 0;
@@ -111,7 +113,60 @@ function fitWindow(r) {
   shrinkTimer = setTimeout(() => { pending = null; winSize = want; shapeRect = { w: r.w, h: r.h }; placeIsland(); }, 600);
 }
 
+// ---------- 置頂工作列外觀 ----------
+// 視窗平常只有工作列那麼高；開面板時往下加高，並用 setShape 把可點擊範圍限制在「工作列＋面板」，
+// 面板左右的透明區域不會擋住底下的視窗。
+const BAR_H = { standard: 44, compact: 34 };
+const barMode = () => store.get().ui.style !== 'island';
+const barHeight = () => BAR_H[store.get().ui.barSize] || BAR_H.standard;
+let barPanel = null;      // 面板範圍（視窗內座標），null = 沒開
+let barPanelTimer = null;
+
+// 工作列的位置：有預留空間時以 Windows 回報的為準，否則貼齊主螢幕頂端
+function barRect() {
+  const h = barHeight();
+  if (appbar.rect) {
+    const r = screen.screenToDipRect(null, appbar.rect);
+    return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h };
+  }
+  const b = screen.getPrimaryDisplay().bounds;
+  return { x: b.x, y: b.y, w: b.width, h };
+}
+function placeBar() {
+  const { x, y, w, h } = barRect();
+  const p = barPanel;
+  const height = p ? Math.ceil(p.y + p.h) + 2 : h;
+  island.setBounds({ x, y, width: w, height });
+  if (process.platform !== 'win32') return;
+  const shape = [{ x: 0, y: 0, width: w, height: h }];
+  if (p) shape.push({ x: Math.floor(p.x), y: h, width: Math.ceil(p.w), height: height - h });
+  try { island.setShape(shape); } catch { /* ignore */ }
+}
+// 要不要預留空間：手動隱藏工作列時把空間還給桌面；全螢幕程式只是暫時蓋過去，空間保留，避免視窗跟著跳動
+function updateReserve() {
+  const ui = store.get().ui;
+  const on = barMode() && ui.barReserve !== false && !userHidden;
+  appbar.set(on ? Math.round(barHeight() * screen.getPrimaryDisplay().scaleFactor) : 0);
+}
+ipcMain.on('bar:panel', (_e, r) => {
+  if (!barMode() || !island || island.isDestroyed()) return;
+  clearTimeout(barPanelTimer);
+  if (r && r.w > 0 && r.h > 0) { barPanel = { x: +r.x, y: +r.y, w: +r.w, h: +r.h }; placeBar(); }
+  else barPanelTimer = setTimeout(() => { barPanel = null; placeIsland(); }, 220); // 等收起動畫播完
+});
+appbar.on('log', mlog);
+appbar.on('rect', (r) => {
+  mlog(`工作列預留空間 ${JSON.stringify(r)}`);
+  placeIsland();
+  setTimeout(() => {
+    const d = screen.getPrimaryDisplay();
+    mlog(`螢幕 ${JSON.stringify(d.bounds)} 可用範圍 ${JSON.stringify(d.workArea)} 縮放 ${d.scaleFactor}`);
+  }, 1500);
+});
+
 function createIsland() {
+  clearTimeout(barPanelTimer); barPanel = null;
+  clearTimeout(shrinkTimer); pending = null;
   island = new BrowserWindow({
     width: winSize.w, height: winSize.h, frame: false, transparent: true, resizable: false, movable: false,
     minimizable: false, maximizable: false, alwaysOnTop: true, skipTaskbar: true, focusable: false,
@@ -122,7 +177,7 @@ function createIsland() {
   island.setAlwaysOnTop(true, 'screen-saver');
   hovering = false;
   island.setIgnoreMouseEvents(false); // 視窗只蓋住島，不需要點擊穿透
-  island.loadFile(path.join(__dirname, 'src', 'island.html'));
+  island.loadFile(path.join(__dirname, 'src', barMode() ? 'bar.html' : 'island.html'));
   island.once('ready-to-show', () => applyVisibility());
   const win = island;
   win.on('closed', () => { if (island === win) island = null; });
@@ -137,17 +192,25 @@ function createIsland() {
 // Windows 上轉送有時會停掉，靈動島就會一直「穿透」、按鈕按不到。
 let hoverRect = { w: 180, h: 38, bottom: false };
 let hovering = false, ignoring = null, hoverTick = 0;
+function cursorInside() {
+  const b = island.getBounds();
+  const p = screen.getCursorScreenPoint();
+  if (barMode()) {
+    const x = p.x - b.x, y = p.y - b.y, h = barHeight(), r = barPanel;
+    if (x < 0 || x >= b.width || y < 0) return false;
+    return y < h || !!(r && x >= r.x && x < r.x + r.w && y < r.y + r.h);
+  }
+  const x = b.x + (b.width - hoverRect.w) / 2;
+  const y = hoverRect.bottom ? b.y + b.height - MY - hoverRect.h : b.y + MY;
+  const pad = 2;
+  return p.x >= x - pad && p.x <= x + hoverRect.w + pad && p.y >= y - pad && p.y <= y + hoverRect.h + pad;
+}
 function pollHover() {
   if (!island || island.isDestroyed() || !island.isVisible()) {
     if (hovering) { hovering = false; send('hover', false); }
     return;
   }
-  const b = island.getBounds();
-  const p = screen.getCursorScreenPoint();
-  const x = b.x + (b.width - hoverRect.w) / 2;
-  const y = hoverRect.bottom ? b.y + b.height - MY - hoverRect.h : b.y + MY;
-  const pad = 2;
-  const inside = p.x >= x - pad && p.x <= x + hoverRect.w + pad && p.y >= y - pad && p.y <= y + hoverRect.h + pad;
+  const inside = cursorInside();
   const force = ++hoverTick % 20 === 0;
   if (inside && !hovering) { hoverSince = Date.now(); coverLogged = false; raise(); }
   if (inside !== hovering || force) { hovering = inside; send('hover', inside); }
@@ -228,17 +291,36 @@ function applyVisibility() {
   send('suppress', !show);
 }
 
+// 切換外觀：兩種外觀是不同的頁面，重建視窗
+function applyStyle() {
+  recreateIsland(barMode() ? '切換成置頂工作列' : '切換成靈動島');
+  updateReserve();
+  buildTray();
+}
+function setStyle(style) {
+  const s = store.get();
+  if (s.ui.style === style) return;
+  s.ui.style = style;
+  store.save(s);
+  applyStyle();
+}
+
 function toggleIsland() {
   if (!island) return;
   userHidden = island.isVisible();
   applyVisibility();
+  updateReserve();
   buildTray();
 }
 
 function buildTray() {
   const s = store.get();
   const menu = Menu.buildFromTemplate([
-    { label: userHidden ? '顯示靈動島' : '隱藏靈動島', click: toggleIsland },
+    { label: (userHidden ? '顯示' : '隱藏') + (barMode() ? '工作列' : '靈動島'), click: toggleIsland },
+    { label: '外觀', submenu: [
+      { label: '置頂工作列', type: 'radio', checked: barMode(), click: () => setStyle('bar') },
+      { label: '靈動島', type: 'radio', checked: !barMode(), click: () => setStyle('island') }
+    ] },
     { label: '設定…', click: openSettings },
     { type: 'separator' },
     { label: '立即更新天氣', click: refreshWeather },
@@ -465,6 +547,7 @@ function startModules() {
   claudeTimer = setInterval(refreshClaude, Math.max(2, s.claude.intervalMin || 5) * 60 * 1000);
 
   send('config', publicConfig());
+  updateReserve();
   placeIsland();
   applyAutoStart();
 }
@@ -473,6 +556,7 @@ function publicConfig() {
   const s = store.get();
   return {
     ...s,
+    barHeight: barHeight(),
     mail: { ...s.mail, accounts: s.mail.accounts.map(({ password, ...a }) => ({ ...a, hasPassword: !!password })) }
   };
 }
@@ -508,7 +592,9 @@ ipcMain.handle('settings:save', (_e, incoming) => {
     out.password = a.newPassword ? store.encrypt(a.newPassword.replace(/\s+/g, '')) : (old ? old.password : '');
     return out;
   });
+  const wasBar = barMode();
   store.save({ ...incoming, mail: { ...incoming.mail, accounts }, stats: cur.stats });
+  if (barMode() !== wasBar) applyStyle();
   startModules();
   buildTray();
   return publicConfig();
@@ -549,9 +635,8 @@ app.whenReady().then(() => {
   tray.on('click', toggleIsland);
   buildTray();
   globalShortcut.register('Control+Alt+I', toggleIsland);
-  screen.on('display-metrics-changed', placeIsland);
-  screen.on('display-added', placeIsland);
-  screen.on('display-removed', placeIsland);
+  const onDisplay = () => { updateReserve(); placeIsland(); };
+  for (const ev of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(ev, onDisplay);
   startModules();
   if (firstRun) openSettings(); // 第一次啟動時打開設定
   updater.start((a) => send('alert', a));
@@ -566,4 +651,4 @@ fullscreen.on('change', (active, exe) => {
   applyVisibility();
 });
 
-app.on('will-quit', () => { globalShortcut.unregisterAll(); media.stop(); mail.stop(); fullscreen.stop(); battery.stop(); });
+app.on('will-quit', () => { globalShortcut.unregisterAll(); media.stop(); mail.stop(); fullscreen.stop(); battery.stop(); appbar.stop(); });

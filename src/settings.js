@@ -69,6 +69,15 @@ $('testCity').onclick = async () => {
   tested = r.ok ? { city: $('city').value.trim(), label: r.label } : null;
 };
 
+// 外觀：只顯示選中那種外觀的選項
+const styleValue = () => document.querySelector('input[name=style]:checked').value;
+function showStyleOpts() {
+  const bar = styleValue() === 'bar';
+  $('barOpts').style.display = bar ? '' : 'none';
+  $('islandOpts').style.display = bar ? 'none' : '';
+}
+document.querySelectorAll('input[name=style]').forEach((r) => { r.onchange = showStyleOpts; });
+
 function fill() {
   $('musicEnabled').checked = cfg.music.enabled;
   $('lyricsInPill').checked = cfg.ui.showLyricsInPill;
@@ -86,6 +95,9 @@ function fill() {
   $('activeStart').value = r.activeStart; $('activeEnd').value = r.activeEnd; $('sound').checked = r.sound;
   $('waterEnabled').checked = r.water.enabled; $('waterInterval').value = r.water.intervalMin; $('waterGoal').value = r.water.goal;
   $('sitEnabled').checked = r.sit.enabled; $('sitInterval').value = r.sit.intervalMin; $('sitIdle').value = r.sit.idleResetMin;
+  document.querySelector(`input[name=style][value=${cfg.ui.style === 'island' ? 'island' : 'bar'}]`).checked = true;
+  $('barSize').value = cfg.ui.barSize; $('barReserve').checked = cfg.ui.barReserve !== false;
+  showStyleOpts();
   $('topOffset').value = cfg.ui.topOffset;
   $('position').value = cfg.ui.position || 'top';
   $('hideOnFullscreen').checked = cfg.ui.hideOnFullscreen !== false;
@@ -102,7 +114,7 @@ const num = (id, def) => { const v = Number($(id).value); return Number.isFinite
 $('save').onclick = async () => {
   const city = $('city').value.trim();
   const next = {
-    ui: { position: $('position').value, hideOnFullscreen: $('hideOnFullscreen').checked, topOffset: num('topOffset', 6), autoStart: $('autoStart').checked, showLyricsInPill: $('lyricsInPill').checked },
+    ui: { style: styleValue(), barSize: $('barSize').value, barReserve: $('barReserve').checked, position: $('position').value, hideOnFullscreen: $('hideOnFullscreen').checked, topOffset: num('topOffset', 6), autoStart: $('autoStart').checked, showLyricsInPill: $('lyricsInPill').checked },
     music: { enabled: $('musicEnabled').checked, sourceFilter: $('sourceFilter').value.trim(), lyricsOffsetMs: num('lyricsOffset', 0) },
     mail: { enabled: $('mailEnabled').checked, intervalMin: Math.max(1, num('mailInterval', 2)), accounts: accounts.filter((a) => a.email.trim()) },
     weather: { enabled: $('weatherEnabled').checked, mode: $('weatherMode').value, city, label: tested && tested.city === city ? tested.label : (city === cfg.weather.city ? cfg.weather.label : '') },

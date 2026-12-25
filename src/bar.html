@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <link rel="stylesheet" href="bar.css">
+</head>
+<body>
+  <div id="bar">
+    <!-- 左：天氣、喝水、久坐 -->
+    <div class="side left" id="left">
+      <button class="chip" id="cWeather" data-panel="weather"></button>
+      <button class="chip" id="cWater" data-panel="care"></button>
+      <button class="chip" id="cSit" data-panel="care"></button>
+    </div>
+
+    <!-- 中：正在播放。歌詞永遠在螢幕正中央，左右兩欄等寬 -->
+    <div class="center" id="center">
+      <div class="tint" id="tint"></div>
+      <button class="now" id="now" data-panel="media">
+        <span class="cover" id="cover"><img id="coverImg" alt=""><span id="coverPh"></span></span>
+        <span class="now-txt"><b id="nowTitle"></b><i id="nowArtist"></i></span>
+      </button>
+      <button class="stage" id="stage" data-panel="media">
+        <span class="lines" id="lines"></span>
+        <span class="solo" id="solo"><b id="soloMain"></b><i id="soloSub"></i></span>
+      </button>
+      <div class="ctl">
+        <button id="cycle" title="切換媒體來源"><svg viewBox="0 0 24 24"><path d="M7 7h11l-3-3 1.4-1.4L21.8 8l-5.4 5.4L15 12l3-3H7zM17 17H6l3 3-1.4 1.4L2.2 16l5.4-5.4L9 12l-3 3h11z"/></svg></button>
+        <button id="prev" title="上一首"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zM9.5 12l8.5 6V6z"/></svg></button>
+        <button id="play" title="播放/暫停"><svg viewBox="0 0 24 24" id="playIcon"></svg></button>
+        <button id="next" title="下一首"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button>
+      </div>
+      <div class="line"><i id="lineFill"></i></div>
+    </div>
+
+    <!-- 右：Claude 用量、裝置電量、信箱、時間、設定 -->
+    <div class="side right" id="right">
+      <button class="chip" id="cClaude" data-panel="claude"></button>
+      <button class="chip" id="cBatt" data-panel="battery"></button>
+      <button class="chip" id="cMail" data-panel="mail"></button>
+      <span class="clock" id="clock"><b id="clkTime"></b><i id="clkDate"></i></span>
+      <button class="chip icon" id="gear" title="設定"></button>
+    </div>
+  </div>
+
+  <!-- 從工作列往下拉的面板 -->
+  <div id="panel">
+    <section data-p="media">
+      <div class="m-head">
+        <span class="cover big" id="bigCover"><img id="bigImg" alt=""><span id="bigPh"></span></span>
+        <div class="m-meta"><b id="mTitle"></b><i id="mArtist"></i>
+          <div class="m-prog"><span id="cur">0:00</span><div class="seek" id="seek"><div><i id="fill"></i></div></div><span id="dur">0:00</span></div>
+        </div>
+      </div>
+      <div class="lyrics" id="lyrics"><div id="lyricsInner"></div></div>
+    </section>
+    <section data-p="weather" id="pWeather"></section>
+    <section data-p="care" id="pCare"></section>
+    <section data-p="claude" id="pClaude"></section>
+    <section data-p="battery" id="pBattery"></section>
+    <section data-p="mail" id="pMail"></section>
+    <section data-p="alert" id="pAlert">
+      <div class="a-icon" id="aIcon"></div>
+      <div class="a-body"><b id="aTitle"></b><span id="aText"></span><div class="acts" id="aActs"></div></div>
+    </section>
+  </div>
+  <script src="shared.js"></script>
+  <script src="bar.js"></script>
+</body>
+</html>
