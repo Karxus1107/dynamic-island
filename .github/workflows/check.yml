@@ -1,0 +1,26 @@
+# 每個 PR：在 Windows 上跑測試、實際啟動程式並截圖（不打包、不發佈）
+name: Check
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node node_modules/electron/install.js
+      - run: npm test
+      - name: 實際啟動並截圖
+        shell: powershell
+        run: ./test/windows-smoke.ps1 -Out smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke
+          path: smoke

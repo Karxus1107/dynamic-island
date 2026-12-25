@@ -60,6 +60,21 @@ header p { margin: 0 0 22px; color: var(--muted); font-size: 13px; line-height: 
 .t { font-weight: 600; }
 .d { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.5; }
 
+/* 外觀選擇 */
+.styles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+.style { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px 14px; cursor: pointer; transition: border-color .15s; }
+.style:hover { border-color: #44444b; }
+.style:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.style:has(input:focus-visible) { box-shadow: 0 0 0 3px rgba(10,132,255,.4); }
+.style input { position: absolute; opacity: 0; width: 0; height: 0; }
+.style span { display: block; }
+.shot { position: relative; height: 92px; border-radius: 8px; margin-bottom: 12px; background: #3b4a63; overflow: hidden; }
+.shot i { position: absolute; background: #000; }
+.shot.s-bar i { inset: 0 0 auto; height: 13px; }
+.shot.s-island i { top: 5px; left: 50%; width: 74px; height: 13px; margin-left: -37px; border-radius: 7px; }
+.shot::after { content: ""; position: absolute; left: 50%; top: 5px; width: 40px; height: 3px; margin-left: -20px; border-radius: 2px; background: #fff; }
+.shot.s-island::after { top: 10px; }
+
 /* 切換鈕 */
 .switch { position: relative; width: 44px; height: 26px; flex: none; cursor: pointer; }
 .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
